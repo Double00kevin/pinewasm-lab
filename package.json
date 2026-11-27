@@ -1,0 +1,11 @@
+{
+  "name": "pinewasm-lab",
+  "private": true,
+  "type": "module",
+  "description": "Local Pine Script v6 backtesting and optimization with PineWASM",
+  "license": "AGPL-3.0-only",
+  "engines": { "node": ">=22.18" },
+  "scripts": {
+    "smoke": "node scripts/smoke.mjs"
+  }
+}

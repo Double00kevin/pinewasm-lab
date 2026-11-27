@@ -1,0 +1,3 @@
+PineWASM commit d5c6ffa662b0f03bd2a81bd9e9a3d934f14d419b (github.com/artificial-intelligence-edge/PineWASM), built 2026-11-27 with: cargo xtask wasm (Rust 1.97.1). License AGPL-3.0-only.
+64ecfa067b6136313c920cd28b579fa129d5f4fa949a85e367320fced5c7384f  vendor/pinewasm/pinewasm_bg.wasm
+3e142c826b72d925ca2e7687e09e7384ba0c72505d9d8e729e6e539651742e5b  vendor/pinewasm/pinewasm.js

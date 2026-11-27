@@ -1,0 +1,37 @@
+{
+  "description": "WebAssembly bindings for the PineWASM compiler, runtime, language services, and AOT APIs",
+  "exports": {
+    ".": {
+      "types": "./pinewasm.d.ts",
+      "import": "./pinewasm.js",
+      "default": "./pinewasm.js"
+    },
+    "./package.json": "./package.json",
+    "./pinewasm_bg.wasm": "./pinewasm_bg.wasm"
+  },
+  "files": [
+    "pinewasm_bg.wasm",
+    "pinewasm.js",
+    "pinewasm.d.ts",
+    "README.md",
+    "LICENSE",
+    "NOTICE",
+    "THIRD_PARTY_LICENSES.txt"
+  ],
+  "license": "AGPL-3.0-only",
+  "main": "pinewasm.js",
+  "name": "@aiedge/pinewasm",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/artificial-intelligence-edge/PineWASM.git"
+  },
+  "sideEffects": [
+    "./snippets/*"
+  ],
+  "type": "module",
+  "types": "pinewasm.d.ts",
+  "version": "26.0.3"
+}
