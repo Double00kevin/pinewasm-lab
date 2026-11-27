@@ -19,7 +19,11 @@ if gapMins > 0
     barMins := na(barMins) ? gapMins : math.min(barMins, gapMins)
 // The flatten order fills at the NEXT bar's open, so send it one bar early
 // to be flat by the close's final bar instead of holding overnight.
-flatNow = minsFromOpen + 2 * nz(barMins, 1) >= 390
+// NYSE 1:00 PM early closes (update yearly). Session is 210 minutes on these days.
+ymd = year(time, tz) * 10000 + month(time, tz) * 100 + dayofmonth(time, tz)
+earlyClose = ymd == 20251128 or ymd == 20251224 or ymd == 20261127 or ymd == 20261224 or ymd == 20271126 or ymd == 20271224
+sessionMins = earlyClose ? 210 : 390
+flatNow = minsFromOpen + 2 * nz(barMins, 1) >= sessionMins
 
 fast = ta.ema(close, fastLen)
 slow = ta.ema(close, slowLen)

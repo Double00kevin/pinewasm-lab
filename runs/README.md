@@ -1,1 +1,19 @@
-# Run log — every strategy/search tried goes here (holdout rule).
+# Run log
+
+Every strategy and every search that is tried goes here, newest last. This is what keeps the holdout honest.
+
+## Datasets (local only, git-ignored)
+
+| File | Bars | Range (New York) | Use |
+| --- | --- | --- | --- |
+| `data/QQQ_5m_rth.json` | 19,428 | 2025-12-01 → 2026-11-27 | Full set. Don't tune on it. |
+| `data/QQQ_5m_rth_dev.json` | 16,266 | 2025-12-01 → 2026-09-30 | Tuning and walk-forward only |
+| `data/QQQ_5m_rth_holdout.json` | 3,162 | 2026-10-01 → 2026-11-27 | **LOCKED.** Opened once, for the finalist |
+
+Source: MooMoo connector `quote_history_kline`, 5-min, unadjusted, regular hours. MooMoo `time_key` is the bar end; it's shifted to the bar start. Checked: 250 days, no gaps, no bad price bars. Missing days are exactly the NYSE holidays; Dec 24 and Nov 27 are 1:00 PM early closes.
+
+Rebuild: `tools/merge_moomoo.py` (from raw connector dumps), then `python tools/split_holdout.py data/QQQ_5m_rth.json 2026-10-01`.
+
+## Log
+
+- **2026-11-27:** Default settings of orb, vwap_pullback and ema_atr were run once on the FULL set during the smoke test (all slightly negative: PF 0.98 / 0.44 / 0.87). Nothing was tuned or selected. Noted here because the holdout months were included in that one look.

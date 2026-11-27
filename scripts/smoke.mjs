@@ -12,7 +12,7 @@ const { default: init, compile, runProgram } = await import(
 );
 await init({ module_or_path: await readFile(path.join(pkg, "pinewasm_bg.wasm")) });
 
-const barsFile = process.argv[2] ?? path.join(root, "data", "synthetic_5m.json");
+const barsFile = process.argv[2] ?? path.join(root, "data", "synthetic_5m.json") // pass data/QQQ_5m_rth_dev.json for real bars;
 const bars = JSON.parse(await readFile(barsFile, "utf8"));
 console.log(`bars: ${bars.close.length} from ${barsFile}`);
 
