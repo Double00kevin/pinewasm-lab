@@ -14,6 +14,11 @@ Source: MooMoo connector `quote_history_kline`, 5-min, unadjusted, regular hours
 
 Rebuild: `tools/merge_moomoo.py` (from raw connector dumps), then `python tools/split_holdout.py data/QQQ_5m_rth.json 2026-10-01`.
 
+## What writes here
+
+- `search` and `walkforward` add one line to the Log below when they start. Each study gets its own folder with `study.json` (file hashes, date range, settings, engine commit) and, for walk-forward, `walkforward.json`, `report.md` and `finalist.json`. Trial files (`*trials*.jsonl`) are git-ignored.
+- `search --final` adds a FINAL line and a row in `holdout_ledger.jsonl`, which blocks a second holdout run for the same holdout file and strategy.
+
 ## Log
 
 - **2026-11-27:** Default settings of orb, vwap_pullback and ema_atr were run once on the FULL set during the smoke test (all slightly negative: PF 0.98 / 0.44 / 0.87). Nothing was tuned or selected. Noted here because the holdout months were included in that one look.

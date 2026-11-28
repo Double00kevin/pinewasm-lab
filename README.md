@@ -5,7 +5,7 @@ Local Pine Script v6 backtesting and settings optimization, using PineWASM, the 
 ## Requirements
 
 - Node.js 22.18 or newer (Windows PC has 22.23.2)
-- Python 3.13 via `uv`, for the optimizer (Phase 4; not set up yet)
+- Python 3.13 via `uv`, for the optimizer. `pyproject.toml` pins `optuna==5.0.0`; `uv.lock` pins everything else.
 
 ## Layout
 
@@ -15,6 +15,10 @@ Local Pine Script v6 backtesting and settings optimization, using PineWASM, the 
 | `strategies/` | Starter Pine v6 strategies: `orb.pine`, `vwap_pullback.pine`, `ema_atr.pine` |
 | `scripts/smoke.mjs` | Compiles every strategy, runs it, and runs a small ORB sweep |
 | `data/` | Bar files (git-ignored, except the synthetic test file) |
+| `optimizer/` | `worker.mjs` (Node engine worker) and the Python search, walk-forward and final holdout check |
+| `dashboard/` | `serve.mjs` + `index.html`: live view of a search, on 127.0.0.1:8765 only |
+| `runs/` | One folder per study, plus the run log `runs/README.md` and `holdout_ledger.jsonl` |
+| `tools/make_synthetic.py` | Made-up test bars: pure random walk by default, `--trend 0.0004` plants an edge |
 
 ## Run the smoke test
 
@@ -24,6 +28,49 @@ node scripts\smoke.mjs
 ```
 
 It should end with `SMOKE PASS`. `data/synthetic_5m.json` is made-up random data, so its profit numbers mean nothing. It only proves the pipeline works.
+
+## Watch it run
+
+One-time setup, in the project folder (PowerShell):
+
+```powershell
+cd C:\Users\doubl\Projects\pinewasm-lab
+uv sync
+```
+
+**Window 1: the search** (1000 trials on the dev set; the holdout file is refused):
+
+```powershell
+cd C:\Users\doubl\Projects\pinewasm-lab
+uv run python -m optimizer search --strategy strategies\orb.pine --bars data\QQQ_5m_rth_dev.json --trials 1000 --study orb_qqq5m
+```
+
+**Window 2: the dashboard**, then open http://127.0.0.1:8765/ in a browser:
+
+```powershell
+cd C:\Users\doubl\Projects\pinewasm-lab
+node dashboard\serve.mjs --study orb_qqq5m
+```
+
+The page updates every 2 seconds. Ctrl+C stops either window. A study name can only be used once; pick a new one for each search.
+
+**Walk-forward** (tune 4 months, test the next 1, step 1; 300 trials per fold). It writes `runs\orb_qqq5m\report.md` with a verdict, and the dashboard's Walk-forward tab shows it:
+
+```powershell
+uv run python -m optimizer walkforward --strategy strategies\orb.pine --bars data\QQQ_5m_rth_dev.json --study orb_qqq5m
+```
+
+**Cost stress test:** add `--slippage-ticks 3` to either command (use a new `--study` name).
+
+**Final holdout check, once, only if the walk-forward says "holds up":**
+
+```powershell
+uv run python -m optimizer search --final --strategy strategies\orb.pine --bars data\QQQ_5m_rth_holdout.json --study orb_qqq5m --set-from runs\orb_qqq5m\finalist.json
+```
+
+It runs one settings set, no search, writes `final.json`, and adds a line to `runs\README.md`. It refuses a second run for the same holdout file and strategy, even under a new study name (`runs\holdout_ledger.jsonl`). Settings can also be given as `--set 0=10 --set 1=2.5` (input id or title).
+
+Checks: `node scripts\check_worker.mjs` (worker metrics equal a direct engine run).
 
 ## Bar file format
 
