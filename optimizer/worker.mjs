@@ -4,7 +4,7 @@
 // Requests (one JSON object per line):
 //   {id, op:"describe", strategy}
 //       -> {id, ok, inputs:[...], strategyInfo:{...}}
-//   {id, strategy, bars, inputs?, window?, strategyOverrides?, wantTrades?, wantBuyHold?}
+//   {id, strategy, bars, inputs?, window?, strategyOverrides?, wantTrades?, wantBuyHold?, wantFullEquity?}
 //       strategy: path to a .pine file. bars: path to a bar JSON file.
 //       inputs: {"<inputId>": {"Int": 5}} (engine value tags: Int, Float, Bool, String).
 //       window: {fromMs, toMs} keeps bars with fromMs <= time < toMs.
@@ -68,7 +68,7 @@ export function downsampleIdx(n, m = EQUITY_POINTS) {
   return Array.from({ length: m }, (_, k) => Math.round((k * (n - 1)) / (m - 1)));
 }
 
-export function metricsFrom(s, bars, { wantTrades = false, wantBuyHold = false } = {}) {
+export function metricsFrom(s, bars, { wantTrades = false, wantBuyHold = false, wantFullEquity = false } = {}) {
   const trades = num(s.closedTrades), wins = num(s.winTrades);
   const grossProfit = num(s.grossProfit), grossLoss = num(s.grossLoss), netProfit = num(s.netProfit);
   const gl = Math.abs(grossLoss);
@@ -93,6 +93,11 @@ export function metricsFrom(s, bars, { wantTrades = false, wantBuyHold = false }
     equity: idx.map((i) => +eq[i].toFixed(2)),
     equityTime: idx.map((i) => bars.time[i]),
   };
+  if (wantFullEquity) { // every bar, for exact risk stats when windows are stitched
+    m.equityFull = eq.map((e) => +e.toFixed(2));
+    m.timeFull = Array.from(bars.time.slice(0, eq.length));
+    if (wantBuyHold) m.buyHoldFull = m.timeFull.map((_, i) => +((cap * bars.close[i]) / firstOpen).toFixed(2));
+  }
   if (wantBuyHold) m.buyHoldEquity = idx.map((i) => +((cap * bars.close[i]) / firstOpen).toFixed(2));
   if (wantTrades) m.tradeList = s.trades.map((t) => ({ entryBar: num(t.entryBar), exitBar: num(t.exitBar), entryTime: bars.time[num(t.entryBar)], exitTime: bars.time[num(t.exitBar)], entryPrice: num(t.entryPrice), exitPrice: num(t.exitPrice), qty: num(t.qty), sign: num(t.sign), pnl: num(t.pnl), commission: num(t.commission) }));
   return m;
@@ -135,5 +140,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       process.stdout.write(JSON.stringify(out) + "\n");
     });
   });
-  rl.on("close", () => chain.then(() => process.exit(0)));
+  // On stdin close, let Node exit by itself once stdout drains (process.exit could cut off a large reply).
+  rl.on("close", () => chain.then(() => { process.exitCode = 0; }));
 }

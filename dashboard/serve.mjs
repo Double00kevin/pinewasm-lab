@@ -30,7 +30,13 @@ const files = {
 
 // Incremental tail of trials.jsonl: only complete lines are parsed.
 const tail = { offset: 0, rest: "", trials: [] };
-async function readTrials() {
+// One tail read at a time: concurrent polls share the in-flight read, so no line is appended twice.
+let inflight = null;
+function readTrials() {
+  if (!inflight) inflight = readTrialsOnce().finally(() => { inflight = null; });
+  return inflight;
+}
+async function readTrialsOnce() {
   let st;
   try { st = await stat(files.trials); } catch { return tail.trials; }
   if (st.size < tail.offset) Object.assign(tail, { offset: 0, rest: "", trials: [] }); // file replaced

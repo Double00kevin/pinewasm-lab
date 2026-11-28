@@ -60,6 +60,9 @@ def run(pool, strategy: Path, bars_path: Path, bars: dict, study_dir: Path, args
     space = sp.build_space(describe_r["inputs"])
     dflt = sp.defaults(space)
     overrides = {"slippage": args.slippage_ticks} if args.slippage_ticks is not None else None
+    if args.test_months > args.step_months:
+        raise SystemExit(f"--test-months ({args.test_months}) can't be larger than --step-months ({args.step_months}): "
+                         "test windows would overlap and the same months would be counted twice")
     folds = make_folds(bars["time"], args.tune_months, args.test_months, args.step_months)
     if not folds:
         raise SystemExit(f"not enough data for one fold: need {args.tune_months + args.test_months} months")
@@ -74,25 +77,28 @@ def run(pool, strategy: Path, bars_path: Path, bars: dict, study_dir: Path, args
         errors = sum(1 for r in recs if r["error"])
         chosen = plateau.pick(recs, space)
         test_w = {k: f["testWindow"][k] for k in ("fromMs", "toMs")}
-        dr = run_one(pool, strategy, bars_path, space, dflt, test_w, overrides, wantBuyHold=True)
+        dr = run_one(pool, strategy, bars_path, space, dflt, test_w, overrides, wantBuyHold=True, wantFullEquity=True)
         if not dr.get("ok"):
             raise SystemExit(f"fold {f['fold']}: defaults failed on test window: {dr.get('error')}")
         row = dict(f, trials=len(recs), errors=errors, feasible=sum(1 for r in recs if r["feasible"]),
                    defaultsTest=_brief(dr["metrics"]), buyHoldTestPct=dr["metrics"]["buyHoldReturn"],
-                   _dEq=(dr["metrics"]["equityTime"], dr["metrics"]["equity"], dr["metrics"]["initialCapital"]),
-                   _bhEq=(dr["metrics"]["equityTime"], dr["metrics"]["buyHoldEquity"], dr["metrics"]["initialCapital"]))
+                   _dEq=(dr["metrics"]["timeFull"], dr["metrics"]["equityFull"], dr["metrics"]["initialCapital"]),
+                   _bhEq=(dr["metrics"]["timeFull"], dr["metrics"]["buyHoldFull"], dr["metrics"]["initialCapital"]))
         if chosen is None:
-            row.update(picked=None, tune=None, test=None, _tEq=None)
-            print("  no feasible settings in the tune window (too few trades); fold sits out", flush=True)
+            # Sit-out month: no trades, flat equity. It still counts in every total and in the month count.
+            cap = dr["metrics"]["initialCapital"]
+            row.update(picked=None, tune=None, test=None, satOut=True,
+                       _tEq=(dr["metrics"]["timeFull"], [cap] * len(dr["metrics"]["timeFull"]), cap))
+            print("  no feasible settings in the tune window (too few trades); fold sits out (flat, counted)", flush=True)
         else:
-            tr = run_one(pool, strategy, bars_path, space, chosen["inputs"], test_w, overrides)
+            tr = run_one(pool, strategy, bars_path, space, chosen["inputs"], test_w, overrides, wantFullEquity=True)
             if not tr.get("ok"):
                 raise SystemExit(f"fold {f['fold']}: picked settings failed on test window: {tr.get('error')}")
             tm = tr["metrics"]
             row.update(picked={"trial": chosen["trial"], "inputs": chosen["inputs"], "plateauScore": chosen["plateauScore"],
                                "neighbors": chosen["neighbors"]},
                        tune=_brief(chosen["metrics"]), test=_brief(tm),
-                       _tEq=(tm["equityTime"], tm["equity"], tm["initialCapital"]))
+                       satOut=False, _tEq=(tm["timeFull"], tm["equityFull"], tm["initialCapital"]))
             print(f"  picked trial {chosen['trial']} {chosen['inputs']}  tune PF {_fmt(chosen['metrics']['profitFactor'])}"
                   f"  ->  test PF {_fmt(tm['profitFactor'])}, {tm['trades']} trades, net {tm['netProfit']:.2f}", flush=True)
         results.append(row)
@@ -105,27 +111,29 @@ def run(pool, strategy: Path, bars_path: Path, bars: dict, study_dir: Path, args
                       min_trades=args.min_trades, seed=args.seed, trials_path=trials_path, extra={"fold": "finalist"}, progress=False)
     finalist = plateau.pick(recs, space)
 
-    # Stitch out-of-sample test months.
+    # Stitch out-of-sample test months at full resolution (exact drawdown), over ALL folds:
+    # a sit-out month is flat for the strategy but still moves the defaults and buy-and-hold.
+    st_t, st_eq = _stitch([r["_tEq"] for r in results])
+    _, st_d = _stitch([r["_dEq"] for r in results])
+    _, st_bh = _stitch([r["_bhEq"] for r in results])
     used = [r for r in results if r["test"] is not None]
-    st_t, st_eq = _stitch([r["_tEq"] for r in used])
-    _, st_d = _stitch([r["_dEq"] for r in used])
-    _, st_bh = _stitch([r["_bhEq"] for r in used])
     gp = sum(r["test"]["grossProfit"] for r in used)
     gl = sum(abs(r["test"]["grossLoss"]) for r in used)
-    oos_trades = sum(r["test"]["trades"] for r in used)
-    oos_net = sum(r["test"]["netProfit"] for r in used)
-    d_gp = sum(r["defaultsTest"]["grossProfit"] for r in used)
-    d_gl = sum(abs(r["defaultsTest"]["grossLoss"]) for r in used)
+    d_gp = sum(r["defaultsTest"]["grossProfit"] for r in results)
+    d_gl = sum(abs(r["defaultsTest"]["grossLoss"]) for r in results)
     combined = {
-        "folds": len(results), "foldsWithPick": len(used), "trades": oos_trades, "netProfit": oos_net,
+        "folds": len(results), "foldsWithPick": len(used), "foldsSatOut": len(results) - len(used),
+        "trades": sum(r["test"]["trades"] for r in used), "netProfit": sum(r["test"]["netProfit"] for r in used),
         "profitFactor": (gp / gl) if gl else None, "profitableFolds": sum(1 for r in used if r["test"]["netProfit"] > 0),
         "stitchedReturnPct": (st_eq[-1] / st_eq[0] - 1) * 100 if st_eq else None,
-        "defaultsNetProfit": sum(r["defaultsTest"]["netProfit"] for r in used),
+        "defaultsNetProfit": sum(r["defaultsTest"]["netProfit"] for r in results),
         "defaultsProfitFactor": (d_gp / d_gl) if d_gl else None,
         "defaultsStitchedReturnPct": (st_d[-1] / st_d[0] - 1) * 100 if st_d else None,
         "buyHoldStitchedReturnPct": (st_bh[-1] / st_bh[0] - 1) * 100 if st_bh else None,
-        "maxDrawdownPct": _maxdd(st_eq),
+        "maxDrawdownPct": _maxdd(st_eq),  # full resolution, before downsampling for display
     }
+    keep = _down_idx(len(st_t), 600)
+    st_t, st_eq, st_d, st_bh = ([x[i] for i in keep] for x in (st_t, st_eq, st_d, st_bh))
     verdict, reasons = _verdict(combined, len(results))
     for r in results:
         for k in ("_tEq", "_dEq", "_bhEq"):
@@ -157,6 +165,12 @@ def run(pool, strategy: Path, bars_path: Path, bars: dict, study_dir: Path, args
     return out
 
 
+def _down_idx(n, m):
+    if n <= m:
+        return list(range(n))
+    return [round(k * (n - 1) / (m - 1)) for k in range(m)]
+
+
 def _costs(describe_r, overrides):
     si = describe_r.get("strategyInfo") or {}
     return {"commissionType": si.get("commission_type"), "commissionValue": si.get("commission_value"),
@@ -184,13 +198,14 @@ def _verdict(cmb, n_folds):
         if cmb["foldsWithPick"] < n_folds:
             reasons.append(f"{n_folds - cmb['foldsWithPick']} of {n_folds} tune windows had no settings with enough trades.")
         return "not enough trades", reasons
-    pf, prof, used = cmb["profitFactor"], cmb["profitableFolds"], cmb["foldsWithPick"]
+    pf, prof, used = cmb["profitFactor"], cmb["profitableFolds"], cmb["folds"]  # sit-out months count as not profitable
     ok_pf = pf is None or pf >= MIN_OOS_PF
     ok_net = cmb["netProfit"] > 0
     ok_folds = used > 0 and prof / used >= MIN_PROFITABLE_FOLDS
     reasons.append(f"Out-of-sample profit factor {_fmt(pf)} (needs {MIN_OOS_PF:.2f} or more): {'pass' if ok_pf else 'fail'}.")
     reasons.append(f"Out-of-sample net profit ${cmb['netProfit']:,.2f} (needs to be above $0): {'pass' if ok_net else 'fail'}.")
-    reasons.append(f"{prof} of {used} test months made money (needs at least half): {'pass' if ok_folds else 'fail'}.")
+    reasons.append(f"{prof} of {used} test months made money (needs at least half): {'pass' if ok_folds else 'fail'}."
+                   + (f" {cmb['foldsSatOut']} of them sat out (no settings with enough trades) and count as not profitable." if cmb["foldsSatOut"] else ""))
     d_net = cmb["defaultsNetProfit"]
     reasons.append(f"For comparison, the default settings made ${d_net:,.2f} in the same test months"
                    f" ({'tuned did better' if cmb['netProfit'] > d_net else 'tuning did not beat the defaults'}).")
