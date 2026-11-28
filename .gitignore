@@ -9,3 +9,4 @@ data/*
 runs/*.sqlite*
 .DS_Store
 Thumbs.db
+runs/parity/tv_QQQ_*.json
