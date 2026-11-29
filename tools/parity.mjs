@@ -17,6 +17,7 @@ const hm = (ms) => new Date(ms).toLocaleTimeString("en-GB", { timeZone: NY, hour
 const idx = all.time.map((t, i) => [t, i]).filter(([t]) => day(t) >= from && day(t) <= to).map(([, i]) => i);
 const pick = (c) => idx.map((i) => all[c][i]);
 const bars = { open: pick("open"), high: pick("high"), low: pick("low"), close: pick("close"), volume: pick("volume"), time: pick("time") };
+for (const k of ["mintick", "syminfo", "timeframe"]) if (all[k] !== undefined) bars[k] = all[k];  // keep contract specs (futures)
 const c = compile(await readFile(stratFile, "utf8"));
 if (!c.program) { console.log(JSON.stringify(c.diagnostics)); process.exit(1); }
 const r = runProgram(c.program, bars);

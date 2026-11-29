@@ -1,0 +1,60 @@
+//@version=6
+// FUTURES version: 1 contract, Schwab $2.25 per contract per side (verified Nov 29, 2026);
+// CME exchange/NFA fees are NOT included. Slippage 1 tick. The bar file must carry
+// mintick (NQ 0.25) and syminfo.pointvalue (NQ 20, MNQ 2). Trades the 9:30-16:00 ET cash session only;
+// overnight Globex bars feed the indicators but never trigger entries.
+// EMA trend with ATR stop (starter strategy). Fast/slow EMA cross, ATR-based bracket.
+strategy("EMA Trend ATR futures", overlay=true, initial_capital=50000, default_qty_type=strategy.fixed, default_qty_value=1, commission_type=strategy.commission.cash_per_contract, commission_value=2.25, slippage=1, pyramiding=0, margin_long=0, margin_short=0)
+
+fastLen  = input.int(9, "Fast EMA", minval=3, maxval=50)
+slowLen  = input.int(21, "Slow EMA", minval=10, maxval=200)
+atrLen   = input.int(14, "ATR length", minval=5, maxval=50)
+stopAtr  = input.float(2.0, "Stop (x ATR)", minval=0.5, maxval=5.0, step=0.25)
+rrTarget = input.float(2.0, "Target (x stop distance)", minval=0.5, maxval=5.0, step=0.25)
+// Fixed, not an input: Kevin day trades, so the optimizer must never turn on overnight holds.
+intraday = true
+
+tz = "America/New_York"
+minsFromOpen = hour(time, tz) * 60 + minute(time, tz) - (9 * 60 + 30)
+
+// Bar length in minutes, learned from the data (smallest gap between bars).
+var float barMins = na
+gapMins = (time - time[1]) / 60000.0
+if gapMins > 0
+    barMins := na(barMins) ? gapMins : math.min(barMins, gapMins)
+// The flatten order fills at the NEXT bar's open, so send it one bar early
+// to be flat by the close's final bar instead of holding overnight.
+// NYSE 1:00 PM early closes (update yearly). Session is 210 minutes on these days.
+ymd = year(time, tz) * 10000 + month(time, tz) * 100 + dayofmonth(time, tz)
+earlyClose = ymd == 20241129 or ymd == 20241224 or ymd == 20250703 or ymd == 20251128 or ymd == 20251224 or ymd == 20261127 or ymd == 20261224 or ymd == 20271126 or ymd == 20271224
+// NYSE full-day holidays (update yearly). Futures can trade a short session on these days, but there is
+// no cash session, so no new entries; otherwise a trade can ride through the 1:00 PM ET halt into the weekend.
+nyseHoliday = ymd == 20250101 or ymd == 20250109 or ymd == 20250120 or ymd == 20250217 or ymd == 20250418 or ymd == 20250526 or ymd == 20250619 or ymd == 20250704 or ymd == 20250901 or ymd == 20251127 or ymd == 20251225 or ymd == 20260101 or ymd == 20260119 or ymd == 20260216 or ymd == 20260403 or ymd == 20260525 or ymd == 20260619 or ymd == 20260703 or ymd == 20260907 or ymd == 20261126 or ymd == 20261225
+sessionMins = earlyClose ? 210 : 390
+flatNow = minsFromOpen + 2 * nz(barMins, 1) >= sessionMins
+
+fast = ta.ema(close, fastLen)
+slow = ta.ema(close, slowLen)
+atr  = ta.atr(atrLen)
+
+var float stopPx = na
+var float targetPx = na
+enteredL = false
+
+okTime = not nyseHoliday and (not intraday or (minsFromOpen >= 0 and not flatNow))
+if ta.crossover(fast, slow) and okTime and strategy.position_size == 0
+    stopPx   := close - stopAtr * atr
+    targetPx := close + rrTarget * stopAtr * atr
+    strategy.entry("L", strategy.long)
+    enteredL := true
+
+if ta.crossunder(fast, slow)
+    strategy.close("L")
+
+// Send the bracket only while a position exists or was just entered (see orb.pine).
+if strategy.position_size > 0 or enteredL
+    strategy.exit("LX", "L", stop=stopPx, limit=targetPx)
+
+// Only when a position is open: calling close_all while flat leaks engine memory on long data.
+if intraday and flatNow and strategy.position_size != 0
+    strategy.close_all()

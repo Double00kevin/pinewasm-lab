@@ -8,6 +8,8 @@ d = json.load(open(src)); n = len(d["time"]); i = next(k for k in range(n) if d[
 cols = ["open", "high", "low", "close", "volume", "time"]
 for name, sl in (("dev", slice(0, i)), ("holdout", slice(i, n))):
     out = {c: d[c][sl] for c in cols}; out["meta"] = dict(d.get("meta", {}), split=name, cutoff=cutoff)
+    for k in ("mintick", "syminfo", "timeframe"):   # keep contract specs (futures point value, tick size)
+        if k in d: out[k] = d[k]
     path = src.replace(".json", f"_{name}.json"); json.dump(out, open(path, "w"))
     f = lambda ms: dt.datetime.fromtimestamp(ms / 1000, NY).strftime("%Y-%m-%d")
     print(f"{name}: {len(out['time'])} bars {f(out['time'][0])} -> {f(out['time'][-1])}  -> {path}")

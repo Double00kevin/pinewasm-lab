@@ -33,6 +33,8 @@ var float orLow  = na
 var bool tradedToday = false
 var float stopPx = na
 var float targetPx = na
+enteredL = false
+enteredS = false
 
 if isFirst
     orHigh := high
@@ -50,14 +52,21 @@ if canEnter and close > orHigh
     targetPx := close + rrTarget * rangeSize
     strategy.entry("L", strategy.long)
     tradedToday := true
+    enteredL := true
 else if canEnter and allowShort and close < orLow
     stopPx   := stopAtMid ? (orHigh + orLow) / 2 : orHigh
     targetPx := close - rrTarget * rangeSize
     strategy.entry("S", strategy.short)
     tradedToday := true
+    enteredS := true
 
-strategy.exit("LX", "L", stop=stopPx, limit=targetPx)
-strategy.exit("SX", "S", stop=stopPx, limit=targetPx)
+// Send the bracket only while a position exists or was just entered: re-sending it on every flat bar
+// piles up pending orders and runs out of engine memory on long (24-hour futures) data.
+if strategy.position_size > 0 or enteredL
+    strategy.exit("LX", "L", stop=stopPx, limit=targetPx)
+if strategy.position_size < 0 or enteredS
+    strategy.exit("SX", "S", stop=stopPx, limit=targetPx)
 
-if flatNow   // flat before the close
+// Only when a position is open: calling close_all while flat leaks engine memory on long data.
+if flatNow and strategy.position_size != 0   // flat before the close
     strategy.close_all()

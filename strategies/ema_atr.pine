@@ -32,17 +32,22 @@ atr  = ta.atr(atrLen)
 
 var float stopPx = na
 var float targetPx = na
+enteredL = false
 
 okTime = not intraday or (minsFromOpen >= 0 and not flatNow)
 if ta.crossover(fast, slow) and okTime and strategy.position_size == 0
     stopPx   := close - stopAtr * atr
     targetPx := close + rrTarget * stopAtr * atr
     strategy.entry("L", strategy.long)
+    enteredL := true
 
 if ta.crossunder(fast, slow)
     strategy.close("L")
 
-strategy.exit("LX", "L", stop=stopPx, limit=targetPx)
+// Send the bracket only while a position exists or was just entered (see orb.pine).
+if strategy.position_size > 0 or enteredL
+    strategy.exit("LX", "L", stop=stopPx, limit=targetPx)
 
-if intraday and flatNow
+// Only when a position is open: calling close_all while flat leaks engine memory on long data.
+if intraday and flatNow and strategy.position_size != 0
     strategy.close_all()

@@ -1,0 +1,79 @@
+//@version=6
+// FUTURES version: 1 contract, Schwab $2.25 per contract per side (verified Nov 29, 2026);
+// CME exchange/NFA fees are NOT included. Slippage 1 tick. The bar file must carry
+// mintick (NQ 0.25) and syminfo.pointvalue (NQ 20, MNQ 2). Trades the 9:30-16:00 ET cash session only;
+// overnight Globex bars feed the indicators but never trigger entries.
+// Opening Range Breakout (starter strategy). Long side by default.
+// Session times are written into the code because PineWASM's session.* built-ins
+// model one always-open session.
+strategy("ORB futures", overlay=true, initial_capital=50000, default_qty_type=strategy.fixed, default_qty_value=1, commission_type=strategy.commission.cash_per_contract, commission_value=2.25, slippage=1, pyramiding=0, margin_long=0, margin_short=0)
+
+orMinutes  = input.int(15, "Opening range (minutes)", minval=5, maxval=60, step=5)
+rrTarget   = input.float(2.0, "Target (multiple of range)", minval=0.5, maxval=5.0, step=0.25)
+stopAtMid  = input.bool(false, "Stop at range midpoint (else range low)")
+lastEntry  = input.int(120, "No new entries after (minutes from open)", minval=15, maxval=360, step=15)
+allowShort = input.bool(false, "Allow short side")
+
+tz = "America/New_York"
+minsFromOpen = hour(time, tz) * 60 + minute(time, tz) - (9 * 60 + 30)
+
+// Bar length in minutes, learned from the data (smallest gap between bars).
+var float barMins = na
+gapMins = (time - time[1]) / 60000.0
+if gapMins > 0
+    barMins := na(barMins) ? gapMins : math.min(barMins, gapMins)
+// The flatten order fills at the NEXT bar's open, so send it one bar early
+// to be flat by the close's final bar instead of holding overnight.
+// NYSE 1:00 PM early closes (update yearly). Session is 210 minutes on these days.
+ymd = year(time, tz) * 10000 + month(time, tz) * 100 + dayofmonth(time, tz)
+earlyClose = ymd == 20241129 or ymd == 20241224 or ymd == 20250703 or ymd == 20251128 or ymd == 20251224 or ymd == 20261127 or ymd == 20261224 or ymd == 20271126 or ymd == 20271224
+// NYSE full-day holidays (update yearly). Futures can trade a short session on these days, but there is
+// no cash session, so no new entries; otherwise a trade can ride through the 1:00 PM ET halt into the weekend.
+nyseHoliday = ymd == 20250101 or ymd == 20250109 or ymd == 20250120 or ymd == 20250217 or ymd == 20250418 or ymd == 20250526 or ymd == 20250619 or ymd == 20250704 or ymd == 20250901 or ymd == 20251127 or ymd == 20251225 or ymd == 20260101 or ymd == 20260119 or ymd == 20260216 or ymd == 20260403 or ymd == 20260525 or ymd == 20260619 or ymd == 20260703 or ymd == 20260907 or ymd == 20261126 or ymd == 20261225
+sessionMins = earlyClose ? 210 : 390
+flatNow = minsFromOpen + 2 * nz(barMins, 1) >= sessionMins
+inOR    = minsFromOpen >= 0 and minsFromOpen < orMinutes
+isFirst = inOR and not inOR[1]
+
+var float orHigh = na
+var float orLow  = na
+var bool tradedToday = false
+var float stopPx = na
+var float targetPx = na
+enteredL = false
+enteredS = false
+
+if isFirst
+    orHigh := high
+    orLow  := low
+    tradedToday := false
+else if inOR
+    orHigh := math.max(orHigh, high)
+    orLow  := math.min(orLow, low)
+
+rangeSize = orHigh - orLow
+canEnter  = not nyseHoliday and not flatNow and minsFromOpen >= orMinutes and minsFromOpen < lastEntry and not tradedToday and strategy.position_size == 0 and rangeSize > 0
+
+if canEnter and close > orHigh
+    stopPx   := stopAtMid ? (orHigh + orLow) / 2 : orLow
+    targetPx := close + rrTarget * rangeSize
+    strategy.entry("L", strategy.long)
+    tradedToday := true
+    enteredL := true
+else if canEnter and allowShort and close < orLow
+    stopPx   := stopAtMid ? (orHigh + orLow) / 2 : orHigh
+    targetPx := close - rrTarget * rangeSize
+    strategy.entry("S", strategy.short)
+    tradedToday := true
+    enteredS := true
+
+// Send the bracket only while a position exists or was just entered: re-sending it on every flat bar
+// piles up pending orders and runs out of engine memory on long (24-hour futures) data.
+if strategy.position_size > 0 or enteredL
+    strategy.exit("LX", "L", stop=stopPx, limit=targetPx)
+if strategy.position_size < 0 or enteredS
+    strategy.exit("SX", "S", stop=stopPx, limit=targetPx)
+
+// Only when a position is open: calling close_all while flat leaks engine memory on long data.
+if flatNow and strategy.position_size != 0   // flat before the close
+    strategy.close_all()

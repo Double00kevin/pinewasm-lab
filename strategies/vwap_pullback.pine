@@ -44,6 +44,7 @@ atr = ta.atr(atrLen)
 
 var float stopPx = na
 var float targetPx = na
+enteredL = false
 
 uptrend = close > trendEma and sessVwap > trendEma
 touched = low <= sessVwap * (1 + touchPct / 100) and close > sessVwap
@@ -53,8 +54,12 @@ if window and uptrend and touched and strategy.position_size == 0
     stopPx   := close - stopAtr * atr
     targetPx := close + rrTarget * stopAtr * atr
     strategy.entry("L", strategy.long)
+    enteredL := true
 
-strategy.exit("LX", "L", stop=stopPx, limit=targetPx)
+// Send the bracket only while a position exists or was just entered (see orb.pine).
+if strategy.position_size > 0 or enteredL
+    strategy.exit("LX", "L", stop=stopPx, limit=targetPx)
 
-if flatNow
+// Only when a position is open: calling close_all while flat leaks engine memory on long data.
+if flatNow and strategy.position_size != 0
     strategy.close_all()
