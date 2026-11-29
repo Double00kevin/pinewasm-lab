@@ -16,9 +16,21 @@ Local Pine Script v6 backtesting and settings optimization, using PineWASM, the 
 | `scripts/smoke.mjs` | Compiles every strategy, runs it, and runs a small ORB sweep |
 | `data/` | Bar files (git-ignored, except the synthetic test file) |
 | `optimizer/` | `worker.mjs` (Node engine worker) and the Python search, walk-forward and final holdout check |
-| `dashboard/` | `serve.mjs` + `index.html`: live view of a search, on 127.0.0.1:8765 only |
+| `dashboard/` | `serve.mjs` + `index.html`: live view of a search, or the app (`--app`: pick runs, start and stop them), on 127.0.0.1:8765 only |
+| `PineWASM Lab.cmd` | One-click launcher for the app (Windows). `tools/make_shortcut.ps1` puts it on the desktop |
 | `runs/` | One folder per study, plus the run log `runs/README.md` and `holdout_ledger.jsonl` |
 | `tools/make_synthetic.py` | Made-up test bars: pure random walk by default, `--trend 0.0004` plants an edge |
+
+## Using the app
+
+1. One-time: in PowerShell, in the project folder, run `uv sync`, then `powershell -NoProfile -ExecutionPolicy Bypass -File tools\make_shortcut.ps1`.
+2. Double-click **PineWASM Lab** on the desktop. The dashboard opens in the browser.
+3. Click **New run**. Pick Search or Walk-forward, a strategy, a data file and the trials. Click **Start**.
+4. Watch the progress line. **Stop** ends the run and all its workers; trials so far are kept.
+5. Pick any past run from the **Runs** list. A finished walk-forward opens on its Walk-forward tab with the verdict.
+6. To shut the app down, close the minimized "PineWASM Lab server" window. A run still going is stopped with it.
+
+The app only offers `data/*_dev.json` and `data/*_forward.json`. Holdout files and the final holdout check are never available from it; that check stays a typed command (below).
 
 ## Run the smoke test
 
