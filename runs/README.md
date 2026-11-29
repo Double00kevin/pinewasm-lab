@@ -24,3 +24,4 @@ Rebuild: `tools/merge_moomoo.py` (from raw connector dumps), then `python tools/
 - **2026-11-27:** Default settings of orb, vwap_pullback and ema_atr were run once on the FULL set during the smoke test (all slightly negative: PF 0.98 / 0.44 / 0.87). Nothing was tuned or selected. Noted here because the holdout months were included in that one look.
 - **2026-11-27:** Phase 3 parity check, ORB defaults, Sep 1–29, 2026 (dev set): PineWASM matched TradingView 14/14 trades, net $110.11 in both. See `runs/parity/RESULT.md`.
 - **2026-11-27:** search `orb_qqq5m_first`: `strategies/orb.pine` on `data/QQQ_5m_rth_dev.json` (2025-12-01 → 2026-09-30), 200 trials, NSGA-II, min 10 trades.
+- **2026-11-29:** walk-forward `orb_qqq5m_wf1`: `strategies/orb.pine` on `data/QQQ_5m_rth_dev.json` (2025-12-01 → 2026-09-30), tune 4 mo / test 1 mo / step 1 mo, 500 trials per fold.

@@ -1,0 +1,19 @@
+{
+  "strategy": "strategies/orb.pine",
+  "inputs": {
+    "0": 50,
+    "1": 1.25,
+    "2": false,
+    "3": 60,
+    "4": false
+  },
+  "titles": {
+    "0": "Opening range (minutes)",
+    "1": "Target (multiple of range)",
+    "2": "Stop at range midpoint (else range low)",
+    "3": "No new entries after (minutes from open)",
+    "4": "Allow short side"
+  },
+  "fromWalkforward": "2026-11-29T19:05:12Z",
+  "verdict": "not enough trades"
+}
