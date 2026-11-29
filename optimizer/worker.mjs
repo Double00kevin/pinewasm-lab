@@ -55,7 +55,7 @@ async function getBars(file, window) {
     const t = bars.time;
     let i = 0; while (i < t.length && t[i] < window.fromMs) i++;
     let j = i; while (j < t.length && t[j] < window.toMs) j++;
-    const out = {}; for (const c of COLS) out[c] = bars[c].slice(i, j);
+    const out = {}; for (const c of COLS) out[c] = bars[c].slice(i, j); for (const k of ["mintick", "syminfo", "timeframe"]) if (bars[k] !== undefined) out[k] = bars[k]; // keep contract specs (e.g. NQ: mintick 0.25, pointvalue 20) on windows
     if (bars.meta) out.meta = bars.meta;
     if (windows.size > 64) windows.clear();
     windows.set(key, out);
