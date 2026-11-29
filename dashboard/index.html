@@ -72,18 +72,82 @@ ul.reasons { margin: 0; padding-left: 18px; color: var(--text-secondary); }
 svg text { fill: var(--text-secondary); font-size: 11px; }
 .hidden { display: none !important; }
 .note { color: var(--text-secondary); font-size: 12px; margin-top: 8px; }
+.topbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-bottom: 6px; }
+.topbar h1 { margin: 0; overflow-wrap: anywhere; }
+.appbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; color: var(--text-secondary); }
+.appbar select { max-width: min(420px, 70vw); }
+.btn { background: var(--surface-2); color: var(--text-primary); border: 1px solid var(--border); border-radius: 6px; padding: 6px 12px; font: inherit; cursor: pointer; }
+.btn:hover { border-color: var(--text-secondary); }
+.btn:disabled { opacity: .45; cursor: default; }
+.btn.primary { background: var(--series-1); border-color: var(--series-1); color: #fff; font-weight: 600; }
+.btn.danger { border-color: var(--bad); color: var(--bad); }
+.runline { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-top: 8px; font-size: 13px; }
+.runline b { font-variant-numeric: tabular-nums; }
+.errbox { margin-top: 8px; padding: 8px 10px; border: 1px solid var(--bad); border-radius: 6px; color: var(--bad); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.form { display: grid; gap: 12px 16px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); align-items: end; }
+.form label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--text-secondary); }
+.form .wide { grid-column: 1 / -1; }
+.form input[type=number] { background: var(--surface-2); color: var(--text-primary); border: 1px solid var(--border); border-radius: 6px; padding: 5px 8px; font: inherit; width: 100%; }
+.form select { width: 100%; }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+.seg label { flex-direction: row; align-items: center; gap: 6px; padding: 6px 12px; cursor: pointer; color: var(--text-primary); }
+.seg label + label { border-left: 1px solid var(--border); }
+.seg input { margin: 0; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+#newrun { margin-bottom: 16px; }
+#runcard { margin-bottom: 16px; }
+pre.log { margin: 8px 0 0; max-height: 260px; overflow: auto; background: var(--surface-0); border: 1px solid var(--border); border-radius: 6px; padding: 8px; font: 12px/1.4 var(--mono); color: var(--text-secondary); white-space: pre-wrap; overflow-wrap: anywhere; }
+details summary { cursor: pointer; color: var(--text-secondary); font-size: 13px; }
+.plain { font-size: 15px; margin: 0 0 10px; }
 </style>
 </head>
 <body>
 <header>
-  <h1 id="title">PineWASM search</h1>
+  <div class="topbar">
+    <h1 id="title">PineWASM search</h1>
+    <div class="appbar hidden" id="appbar">
+      <label>Runs <select id="runsel" aria-label="Pick a study to view"></select></label>
+      <button class="btn primary" id="newbtn" type="button">New run</button>
+    </div>
+  </div>
   <div class="stats" id="stats"><span>Loading…</span></div>
+  <div class="runline hidden" id="runline"><span id="runtext"></span><button class="btn danger" id="stopbtn" type="button">Stop</button></div>
+  <div class="errbox hidden" id="err" role="alert"></div>
 </header>
 <nav role="tablist">
   <button role="tab" id="tab-search" aria-selected="true">Search</button>
   <button role="tab" id="tab-wf" aria-selected="false" disabled>Walk-forward</button>
 </nav>
 <main>
+  <section id="newrun" class="card hidden" aria-label="New run">
+    <h2>New run</h2>
+    <form id="nrform" class="form" novalidate>
+      <div class="wide">
+        <div class="seg" role="radiogroup" aria-label="Kind">
+          <label><input type="radio" name="kind" value="search" checked> Search</label>
+          <label><input type="radio" name="kind" value="walkforward"> Walk-forward</label>
+        </div>
+        <div class="note" id="kindnote"></div>
+      </div>
+      <label>Strategy <select id="nr-strategy"></select></label>
+      <label>Data <select id="nr-bars"></select></label>
+      <label><span id="nr-trials-label">Trials</span> <input type="number" id="nr-trials" step="1"></label>
+      <label>Min trades <input type="number" id="nr-mintrades" step="1" value="30"></label>
+      <label class="wfonly">Tune months <input type="number" id="nr-tune" step="1" value="4"></label>
+      <label class="wfonly">Test months <input type="number" id="nr-test" step="1" value="1"></label>
+      <label class="wfonly">Step months <input type="number" id="nr-step" step="1" value="1"></label>
+      <div class="wide actions">
+        <button class="btn primary" id="nr-start" type="submit">Start</button>
+        <button class="btn" id="nr-cancel" type="button">Cancel</button>
+      </div>
+      <div class="wide note">Only tuning (_dev) and new (_forward) data files are offered. Holdout files are locked and never shown here.</div>
+    </form>
+  </section>
+  <section id="runcard" class="card hidden" aria-label="Run output">
+    <h2 id="runcard-title">Run</h2>
+    <div id="runsummary"></div>
+    <details id="logbox"><summary>Show the run's output (last 200 lines)</summary><pre class="log" id="runlog"></pre></details>
+  </section>
   <section id="view-search">
     <div class="grid">
       <div class="card">
@@ -152,22 +216,184 @@ const titleOf = (id) => (S.study?.space.find((p) => String(p.id) === String(id))
 const showVal = (v) => (typeof v === "boolean" ? (v ? "yes" : "no") : typeof v === "number" ? +v.toFixed(4) : v);
 
 // ---------- data ----------
+// M: app mode (Runs list, New run, Stop). In --study mode the server has no app routes and M.app stays false.
+const M = { app: false, studies: [], options: null, run: null, gen: 0, timer: null, followWF: false, wfPlaceholder: false };
+const qs = (extra = "") => (M.app ? `?study=${encodeURIComponent(S.name)}${extra ? "&" + extra : ""}` : extra ? "?" + extra : "");
 async function getJSON(url) { const r = await fetch(url, { cache: "no-store" }); return r.ok ? r.json() : null; }
-async function poll() {
-  try {
-    const st = await getJSON("/api/study");
-    if (st) { const first = !S.study; S.study = st; if (first) initControls(); }
-    const r = await getJSON(`/api/trials?since=${S.trials.length}`);
-    if (r && r.trials.length) {
-      S.trials.push(...r.trials);
-      const now = Date.now(); for (let i = 0; i < r.trials.length; i++) S.arrivals.push(now);
-      onData();
-    } else if (r && r.total < S.trials.length) { S.trials = []; }
-    if (!S.wf) { const wf = await getJSON("/api/walkforward"); if (wf) { S.wf = wf; $("tab-wf").disabled = false; renderWF(); if (location.hash === "#wf") tab("wf"); } }
-    renderHeader();
-  } catch (e) { $("stats").innerHTML = `<span>Server not reachable (${esc(e.message)}). Retrying…</span>`; }
-  setTimeout(poll, 2000);
+async function post(url, body) {
+  const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", "X-PineWASM": "1" }, body: JSON.stringify(body ?? {}) });
+  let j = null; try { j = await r.json(); } catch { /* not JSON */ }
+  if (!r.ok) throw new Error(j?.error || `The server said ${r.status}.`);
+  return j;
 }
+function showErr(msg) { const e = $("err"); e.textContent = msg; e.classList.remove("hidden"); }
+function clearErr() { $("err").classList.add("hidden"); $("err").textContent = ""; }
+
+async function poll() {
+  clearTimeout(M.timer);
+  const gen = M.gen, stale = () => gen !== M.gen; // the user switched study while this poll was in flight
+  try {
+    if (M.app) await pollRun();
+    if (!M.app || S.name) {
+      const st = await getJSON("/api/study" + qs());
+      if (stale()) return;
+      if (st) { const first = !S.study; S.study = st; if (first) { initControls(); $("tab-search").disabled = false; } }
+      const r = await getJSON("/api/trials" + qs(`since=${S.trials.length}`));
+      if (stale()) return;
+      if (r && r.trials.length) {
+        S.trials.push(...r.trials);
+        const now = Date.now(); for (let i = 0; i < r.trials.length; i++) S.arrivals.push(now);
+        onData();
+      } else if (r && r.total < S.trials.length) { S.trials = []; }
+      if (!S.wf) {
+        const wf = await getJSON("/api/walkforward" + qs());
+        if (stale()) return;
+        if (wf) {
+          S.wf = wf; $("tab-wf").disabled = false; renderWF();
+          if (location.hash === "#wf" || !S.study || M.followWF) tab("wf");
+          M.followWF = false;
+        }
+      }
+    }
+    renderHeader();
+  } catch (e) { if (!stale()) $("stats").innerHTML = `<span>Server not reachable (${esc(e.message)}). Retrying…</span>`; }
+  if (!stale()) M.timer = setTimeout(poll, 2000);
+}
+
+// ---------- app mode: studies, runs ----------
+const KIND = { search: "search", walkforward: "walk-forward" };
+async function loadStudies() {
+  const r = await getJSON("/api/studies"); if (!r) return;
+  M.studies = r.studies;
+  const sel = $("runsel");
+  sel.innerHTML = (M.studies.length ? "" : "<option value=''>No runs yet</option>") + M.studies.map((s) => {
+    const state = s.status === "running" ? "running" : s.verdict ? s.verdict : s.status === "done" ? "done" : s.status;
+    return `<option value="${esc(s.name)}">${esc(s.name)} · ${esc(KIND[s.kind] ?? s.kind)} · ${esc(state)}</option>`;
+  }).join("");
+  if (S.name && !M.studies.some((s) => s.name === S.name)) sel.insertAdjacentHTML("afterbegin", `<option value="${esc(S.name)}">${esc(S.name)}</option>`);
+  sel.value = S.name ?? "";
+}
+function switchStudy(name) {
+  M.gen++; M.followWF = false; M.wfPlaceholder = false;
+  Object.assign(S, { name, study: null, trials: [], sel: null, wf: null, arrivals: [], feas: [], front: [], frontSet: new Set(), dflt: null });
+  $("selected").className = "empty"; $("selected").textContent = "Click a dot or a table row.";
+  for (const id of ["wfverdict", "wfeq", "wffolds", "hx", "hy"]) $(id).innerHTML = ""; // hx/hy: the old study's input names
+  $("tab-wf").disabled = true; $("tab-search").disabled = false;
+  tab("search");
+  if (name) { history.replaceState(null, "", "?study=" + encodeURIComponent(name)); $("runsel").value = name; }
+  renderRun();
+  poll();
+}
+async function pollRun() {
+  const r = await getJSON("/api/runs/current"); if (!r) return;
+  const was = M.run?.running;
+  M.run = r;
+  if (was && !r.running) { // the run just ended
+    await loadStudies();
+    if (r.study === S.name && r.kind === "walkforward") M.followWF = true;
+  }
+  renderRun();
+}
+const dur = (ms) => { const s = Math.max(0, Math.round(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60); return h ? `${h}h ${m}m` : m ? `${m}m ${s % 60}s` : `${s}s`; };
+function lastProblem(log) {
+  const lines = (log || []).filter((l) => l.trim());
+  return lines.slice().reverse().find((l) => /REFUSED|error|Error|not found|already exists|can't|failed/.test(l)) ?? lines[lines.length - 1] ?? "";
+}
+function renderRun() {
+  const r = M.run, line = $("runline"), card = $("runcard");
+  if (!M.app || !r || !r.study) { line.classList.add("hidden"); card.classList.add("hidden"); return; }
+  const p = r.progress || {}, el = dur((r.ended ? Date.parse(r.ended) : Date.now()) - Date.parse(r.started));
+  const here = r.study === S.name;
+  const count = `<b>${fmt(p.done ?? 0, 0)} / ${p.total == null ? "?" : fmt(p.total, 0)}</b> trials` + (p.folds ? ` (${p.folds} folds + finalist, ${fmt(r.trials, 0)} each)` : "");
+  let text;
+  if (r.running) text = `Running ${KIND[r.kind]} <b>${esc(r.study)}</b>: ${count} · ${el}`;
+  else if (r.stopped) text = `Stopped ${KIND[r.kind]} <b>${esc(r.study)}</b> after ${el}: ${count}. Trials so far are kept.`;
+  else if (r.exitCode === 0) text = `Finished ${KIND[r.kind]} <b>${esc(r.study)}</b> in ${el}: ${count}.`;
+  else text = `${KIND[r.kind]} <b>${esc(r.study)}</b> failed after ${el}${r.exitCode != null ? ` (exit code ${r.exitCode})` : ""}.`;
+  if (!here) text += ` <button class="btn" type="button" id="viewrun">View it</button>`;
+  $("runtext").innerHTML = text;
+  $("viewrun")?.addEventListener("click", () => switchStudy(r.study));
+  $("stopbtn").classList.toggle("hidden", !r.running);
+  line.classList.toggle("hidden", !(r.running || here));
+  // Run card: only for the study on screen.
+  card.classList.toggle("hidden", !here);
+  if (here) {
+    $("runcard-title").textContent = r.running ? "Run in progress" : "Last run";
+    const failed = !r.running && !r.stopped && r.exitCode !== 0;
+    $("runsummary").innerHTML = failed ? `<p class="plain" style="color:var(--bad)">The run stopped with an error: ${esc(lastProblem(r.log))}</p>`
+      : r.running && r.kind === "walkforward" ? `<p class="plain">Each fold tunes on ${r.months.tune} month(s), then tests on the next ${r.months.test}. The verdict shows on the Walk-forward tab when every fold is done.</p>` : "";
+    const pre = $("runlog"), atEnd = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 4;
+    pre.textContent = (r.log || []).join("\n");
+    if (atEnd) pre.scrollTop = pre.scrollHeight;
+    if (failed) $("logbox").open = true;
+    if (r.running && r.kind === "walkforward" && !S.wf && !M.wfPlaceholder) {
+      M.wfPlaceholder = true;
+      $("tab-wf").disabled = false; $("tab-search").disabled = true;
+      $("wfverdict").innerHTML = "<p class='plain'>Walk-forward is running. The verdict appears here when it finishes.</p>";
+      tab("wf");
+    }
+  }
+}
+$("runsel").addEventListener("change", (e) => { if (e.target.value) { clearErr(); switchStudy(e.target.value); } });
+$("stopbtn").addEventListener("click", async () => {
+  if (!confirm("Stop this run? Trials finished so far are kept.")) return;
+  $("stopbtn").disabled = true; clearErr();
+  try { M.run = await post("/api/runs/stop", {}); renderRun(); await loadStudies(); }
+  catch (e) { showErr(`Couldn't stop the run: ${e.message}`); }
+  finally { $("stopbtn").disabled = false; }
+});
+
+// ---------- New run form ----------
+const DEFAULT_TRIALS = { search: 1000, walkforward: 300 };
+const kindNow = () => document.querySelector("input[name=kind]:checked").value;
+function onKind() {
+  const k = kindNow();
+  document.querySelectorAll(".wfonly").forEach((el) => el.classList.toggle("hidden", k !== "walkforward"));
+  $("nr-trials-label").textContent = k === "walkforward" ? "Trials per fold" : "Trials";
+  if (!$("nr-trials").dataset.touched) $("nr-trials").value = DEFAULT_TRIALS[k];
+  $("kindnote").textContent = k === "walkforward"
+    ? "Tunes on a few months, tests the pick on the next month the search never saw, then steps forward. Ends with a verdict."
+    : "Tries many settings on the whole file and shows every trial. In-sample only: a good result here is not proof.";
+}
+async function openNewRun() {
+  clearErr();
+  const o = await getJSON("/api/options");
+  if (!o) { showErr("Couldn't load the run options from the server."); return; }
+  M.options = o;
+  const keepS = $("nr-strategy").value, keepB = $("nr-bars").value;
+  $("nr-strategy").innerHTML = o.strategies.map((s) => `<option value="${esc(s.path)}">${esc(s.label)}</option>`).join("");
+  $("nr-bars").innerHTML = o.bars.length ? o.bars.map((b) => `<option value="${esc(b.path)}">${esc(b.label)}</option>`).join("") : "<option value=''>No tuning or new data files in data/</option>";
+  if (o.strategies.some((s) => s.path === keepS)) $("nr-strategy").value = keepS;
+  if (o.bars.some((b) => b.path === keepB)) $("nr-bars").value = keepB;
+  const L = o.limits;
+  Object.assign($("nr-trials"), { min: L.trials.min, max: L.trials.max });
+  Object.assign($("nr-mintrades"), { min: L.minTrades.min, max: L.minTrades.max });
+  for (const id of ["nr-tune", "nr-test", "nr-step"]) Object.assign($(id), { min: L.months.min, max: L.months.max });
+  $("nr-start").disabled = !o.bars.length || !o.strategies.length || !!M.run?.running;
+  $("nr-start").title = M.run?.running ? "A run is already going. Stop it or wait." : "";
+  onKind();
+  $("newrun").classList.remove("hidden");
+  $("newrun").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+$("newbtn").addEventListener("click", openNewRun);
+$("nr-cancel").addEventListener("click", () => $("newrun").classList.add("hidden"));
+document.querySelectorAll("input[name=kind]").forEach((el) => el.addEventListener("change", onKind));
+$("nr-trials").addEventListener("input", () => { $("nr-trials").dataset.touched = "1"; });
+$("nrform").addEventListener("submit", async (ev) => {
+  ev.preventDefault(); clearErr();
+  const k = kindNow(), num = (id) => Number($(id).value);
+  const body = { kind: k, strategy: $("nr-strategy").value, bars: $("nr-bars").value, trials: num("nr-trials"), minTrades: num("nr-mintrades") };
+  if (k === "walkforward") Object.assign(body, { tuneMonths: num("nr-tune"), testMonths: num("nr-test"), stepMonths: num("nr-step") });
+  $("nr-start").disabled = true;
+  try {
+    const r = await post("/api/runs", body);
+    M.run = r;
+    $("newrun").classList.add("hidden");
+    await loadStudies();
+    switchStudy(r.study);
+  } catch (e) { showErr(`Couldn't start the run: ${e.message}`); }
+  finally { $("nr-start").disabled = false; }
+});
 
 function pareto(feas) {
   const pts = [...feas].sort((a, b) => ddOf(a) - ddOf(b) || pfOf(b) - pfOf(a));
@@ -187,7 +413,31 @@ function onData() {
 
 // ---------- header ----------
 function renderHeader() {
-  const st = S.study; if (!st) { $("stats").innerHTML = "<span>Waiting for study.json…</span>"; return; }
+  const st = S.study;
+  if (!st) {
+    const wf = S.wf;
+    if (wf) {
+      document.title = `${wf.study} · PineWASM`; $("title").textContent = wf.study;
+      const cls = wf.verdict === "holds up" ? "run" : "done", c = wf.settings?.costs || {};
+      $("stats").innerHTML = [
+        `<span class="pill ${cls}">walk-forward: ${esc(wf.verdict)}</span>`,
+        `<span>Strategy <b>${esc(wf.strategy)}</b></span>`,
+        `<span>Data <b>${esc(wf.range.from)} → ${esc(wf.range.to)}</b></span>`,
+        `<span>Folds <b>${wf.folds.length}</b> × <b>${fmt(wf.settings.trials, 0)}</b> trials</span>`,
+        `<span>Costs <b>${esc(c.commissionType)} ${esc(c.commissionValue)}, slippage ${esc(c.slippageTicks)} tick(s)</b></span>`,
+      ].join("");
+      return;
+    }
+    if (M.app && !S.name) { document.title = "PineWASM Lab"; $("title").textContent = "PineWASM Lab"; $("stats").innerHTML = "<span>No runs yet. Click <b>New run</b> to start one.</span>"; return; }
+    if (M.app) {
+      $("title").textContent = S.name; document.title = `${S.name} · PineWASM`;
+      const r = M.run, mine = r && r.study === S.name;
+      $("stats").innerHTML = mine && r.running ? `<span class="pill run">running</span><span>Strategy <b>${esc(r.strategy)}</b></span><span>Data <b>${esc(r.bars)}</b></span>`
+        : "<span>No results in this study folder yet.</span>";
+      return;
+    }
+    $("stats").innerHTML = "<span>Waiting for study.json…</span>"; return;
+  }
   document.title = `${st.study} · PineWASM`;
   $("title").textContent = `${st.study}`;
   const total = st.settings?.trials ?? "?";
@@ -337,8 +587,8 @@ function initControls() {
   const nums = S.study.space.filter((p) => p.type === "range");
   $("hx").value = String((nums[0] || S.study.space[0]).id);
   $("hy").value = String((nums[1] || S.study.space[1] || S.study.space[0]).id);
-  for (const id of ["hx", "hy", "hagg"]) $(id).addEventListener("change", renderHeat);
 }
+for (const id of ["hx", "hy", "hagg"]) $(id).addEventListener("change", renderHeat);
 function bins(p) {
   if (p.type === "choice") return { labels: p.choices.map(showVal), idx: (v) => p.choices.indexOf(v) };
   const count = p.step ? Math.round((p.hi - p.lo) / p.step) + 1 : 20;
@@ -419,7 +669,10 @@ function renderWF() {
   const wf = S.wf; if (!wf) return;
   const cls = wf.verdict === "holds up" ? "good" : wf.verdict === "doesn't hold up" ? "bad" : "na";
   const c = wf.combined;
-  $("wfverdict").innerHTML = `<p class="verdict ${cls}">${esc(wf.verdict.toUpperCase())}</p><ul class="reasons">${wf.reasons.map((r) => `<li>${esc(r)}</li>`).join("")}</ul>
+  const plain = { "holds up": "The tuned settings kept making money on months the search never saw. That is the bar for the one-time holdout check.",
+    "doesn't hold up": "The tuned settings did not keep working on months the search never saw. Don't trade them.",
+    "not enough trades": "Too few trades on the unseen months to judge either way." }[wf.verdict] ?? "";
+  $("wfverdict").innerHTML = `<p class="verdict ${cls}">${esc(wf.verdict.toUpperCase())}</p>${plain ? `<p class="plain">${esc(plain)}</p>` : ""}<ul class="reasons">${wf.reasons.map((r) => `<li>${esc(r)}</li>`).join("")}</ul>
     <div class="kv" style="margin-top:12px"><div class="k">Out-of-sample trades</div><div class="v">${c.trades}</div>
     <div class="k">Stitched return (tuned / defaults / buy and hold)</div><div class="v">${fmt(c.stitchedReturnPct)}% / ${fmt(c.defaultsStitchedReturnPct)}% / ${fmt(c.buyHoldStitchedReturnPct)}%</div>
     <div class="k">Stitched max drawdown</div><div class="v">${fmt(c.maxDrawdownPct)}%</div></div>` +
@@ -447,7 +700,22 @@ function tab(which) {
 $("tab-search").addEventListener("click", () => tab("search"));
 $("tab-wf").addEventListener("click", () => tab("wf"));
 let rz; window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { if (S.trials.length) onData(); if (S.wf && !$("view-wf").classList.contains("hidden")) renderWF(); }, 150); });
-poll();
+setInterval(() => { if (M.run?.running) renderRun(); }, 1000); // tick the elapsed time between polls
+
+async function boot() {
+  const mode = await getJSON("/api/mode").catch(() => null);
+  M.app = !!mode?.app;
+  if (!M.app) return poll(); // --study mode: exactly the old single-study view
+  $("appbar").classList.remove("hidden");
+  $("title").textContent = "PineWASM Lab"; document.title = "PineWASM Lab";
+  await loadStudies();
+  M.run = await getJSON("/api/runs/current");
+  const want = new URLSearchParams(location.search).get("study");
+  const pick = (M.run?.running && M.run.study) || (want && M.studies.some((x) => x.name === want) && want) || M.studies[0]?.name;
+  if (pick) switchStudy(pick);
+  else { renderHeader(); openNewRun(); poll(); }
+}
+boot();
 </script>
 </body>
 </html>
