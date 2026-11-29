@@ -66,7 +66,7 @@ def run(pool, strategy: Path, bars_path: Path, bars: dict, study_dir: Path, runs
            "inputs": values, "titles": titles, "slippageTicks": args.slippage_ticks, "engineCommit": c.engine_commit(),
            "ran": c.now_iso(), "metrics": m}
     c.write_json(final_path, out)
-    with open(ledger, "a", encoding="utf-8") as f:
+    with open(ledger, "a", encoding="utf-8", newline="\n") as f:
         f.write(json.dumps(dict(key, study=study_dir.name, bars=out["bars"], strategy=out["strategy"], date=c.today())) + "\n")
     pf = "inf" if m["profitFactor"] is None else f"{m['profitFactor']:.2f}"
     settings = ", ".join(f"{titles[k]}={v}" for k, v in values.items())

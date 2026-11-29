@@ -87,11 +87,11 @@ def append_run_log(runs_dir: Path, line: str):
     readme = runs_dir / "README.md"
     runs_dir.mkdir(parents=True, exist_ok=True)
     if not readme.exists():
-        readme.write_text("# Run log\n\n## Log\n\n", encoding="utf-8")
+        readme.write_text("# Run log\n\n## Log\n\n", encoding="utf-8", newline="\n")
     text = readme.read_text(encoding="utf-8")
     if not text.endswith("\n"):
         text += "\n"
-    readme.write_text(text + line.rstrip("\n") + "\n", encoding="utf-8")
+    readme.write_text(text + line.rstrip("\n") + "\n", encoding="utf-8", newline="\n")
 
 
 def today() -> str:
@@ -101,5 +101,5 @@ def today() -> str:
 def write_json(path: Path, obj):
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(json.dumps(obj, indent=2), encoding="utf-8")
+    tmp.write_text(json.dumps(obj, indent=2), encoding="utf-8", newline="\n")
     tmp.replace(path)

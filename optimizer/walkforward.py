@@ -161,7 +161,7 @@ def run(pool, strategy: Path, bars_path: Path, bars: dict, study_dir: Path, args
         c.write_json(study_dir / "finalist.json", {"strategy": out["strategy"], "inputs": finalist["inputs"],
                                                    "titles": {str(p["id"]): p["title"] for p in space},
                                                    "fromWalkforward": out["ended"], "verdict": verdict})
-    (study_dir / "report.md").write_text(_report(out), encoding="utf-8")
+    (study_dir / "report.md").write_text(_report(out), encoding="utf-8", newline="\n")
     return out
 
 

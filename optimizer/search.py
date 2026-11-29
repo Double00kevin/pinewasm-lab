@@ -53,7 +53,7 @@ def run_search(pool, strategy: Path, bars: Path, space: list[dict], n_trials: in
 
     lock = threading.Lock()
     records: list[dict] = []
-    fh = open(trials_path, "a", encoding="utf-8") if trials_path else None
+    fh = open(trials_path, "a", encoding="utf-8", newline="\n") if trials_path else None
     t_start = time.time()
 
     def evaluate(trial, values):
