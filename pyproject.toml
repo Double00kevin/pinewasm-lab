@@ -4,7 +4,10 @@ version = "0.1.0"
 description = "Settings search and walk-forward for Pine v6 strategies, run through PineWASM"
 requires-python = ">=3.13,<3.14"
 license = "AGPL-3.0-only"
-dependencies = ["optuna==5.0.0"]
+dependencies = [
+    "optuna==5.0.0",
+    "tzdata==2026.6",
+]
 
 [tool.uv]
 package = false
