@@ -25,3 +25,4 @@ Rebuild: `tools/merge_moomoo.py` (from raw connector dumps), then `python tools/
 - **2026-11-27:** Phase 3 parity check, ORB defaults, Sep 1–29, 2026 (dev set): PineWASM matched TradingView 14/14 trades, net $110.11 in both. See `runs/parity/RESULT.md`.
 - **2026-11-27:** search `orb_qqq5m_first`: `strategies/orb.pine` on `data/QQQ_5m_rth_dev.json` (2025-12-01 → 2026-09-30), 200 trials, NSGA-II, min 10 trades.
 - **2026-11-29:** walk-forward `orb_qqq5m_wf1`: `strategies/orb.pine` on `data/QQQ_5m_rth_dev.json` (2025-12-01 → 2026-09-30), tune 4 mo / test 1 mo / step 1 mo, 500 trials per fold.
+- **2026-11-29:** walk-forward `ema_atr_qqq5m_wf1`: `strategies/ema_atr.pine` on `data/QQQ_5m_rth_dev.json` (2025-12-01 → 2026-09-30), tune 4 mo / test 1 mo / step 1 mo, 500 trials per fold.

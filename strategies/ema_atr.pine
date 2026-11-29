@@ -7,7 +7,8 @@ slowLen  = input.int(21, "Slow EMA", minval=10, maxval=200)
 atrLen   = input.int(14, "ATR length", minval=5, maxval=50)
 stopAtr  = input.float(2.0, "Stop (x ATR)", minval=0.5, maxval=5.0, step=0.25)
 rrTarget = input.float(2.0, "Target (x stop distance)", minval=0.5, maxval=5.0, step=0.25)
-intraday = input.bool(true, "Flat before the close (New York)")
+// Fixed, not an input: Kevin day trades, so the optimizer must never turn on overnight holds.
+intraday = true
 
 tz = "America/New_York"
 minsFromOpen = hour(time, tz) * 60 + minute(time, tz) - (9 * 60 + 30)

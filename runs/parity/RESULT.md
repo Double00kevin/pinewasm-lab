@@ -15,3 +15,17 @@
 **Not covered by this check:** `vwap_pullback.pine` (hand-built VWAP) and `ema_atr.pine` (`ta.ema`, `ta.atr`, `ta.crossover`) were not parity-checked. Neither were the short side, early-close days, or other timeframes. Check each before trusting results from it.
 
 Files: `tv_orb_2026-09.json` (TradingView trades), `tools/parity.mjs` (the comparison).
+
+# EMA/ATR parity check: PASSED (2026-11-29)
+
+**Test:** `strategies/ema_atr.pine` at default settings, NASDAQ:QQQ 5-min, Sep 1–29, 2026 (dev set).
+
+| Run | Trades | Net profit | Profit factor |
+| --- | --- | --- | --- |
+| TradingView Strategy Tester (Deep Backtesting) | 34 | $79.25 | 1.145 |
+| PineWASM on TradingView's bars | 34 | $79.25 | 1.145 |
+| PineWASM on MooMoo bars | 34 | $80.29 | 1.147 |
+
+**Trade-by-trade:** 34 of 34 match on both bar sets. The $1.04 gap on MooMoo bars comes from sub-cent price differences between the two data feeds, not from the engine. This covers `ta.ema`, `ta.atr`, `ta.crossover`/`ta.crossunder`, `strategy.close` and the stop/target bracket.
+
+After the check, the "Flat before the close" input was changed to a fixed `intraday = true`, so the optimizer can't switch on overnight holds. Default behavior is unchanged: the re-run still gives 34/34 and $79.25.

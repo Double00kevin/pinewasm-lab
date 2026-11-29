@@ -1,0 +1,19 @@
+{
+  "strategy": "strategies/ema_atr.pine",
+  "inputs": {
+    "0": 7,
+    "1": 89,
+    "2": 11,
+    "3": 1.0,
+    "4": 0.5
+  },
+  "titles": {
+    "0": "Fast EMA",
+    "1": "Slow EMA",
+    "2": "ATR length",
+    "3": "Stop (x ATR)",
+    "4": "Target (x stop distance)"
+  },
+  "fromWalkforward": "2026-11-29T19:07:45Z",
+  "verdict": "doesn't hold up"
+}
