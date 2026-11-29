@@ -87,10 +87,16 @@ async function readTrialsOnce(t) {
 }
 
 // Count complete lines of a growing file without parsing it.
+// Reads of one file are chained, so concurrent polls never count the same bytes twice.
 const counters = new Map();
-async function countLines(file) {
+function countLines(file) {
   let c = counters.get(file);
-  if (!c) { c = { offset: 0, count: 0 }; counters.set(file, c); }
+  if (!c) { c = { offset: 0, count: 0, chain: Promise.resolve() }; counters.set(file, c); }
+  const next = c.chain.then(() => countLinesOnce(file, c));
+  c.chain = next.catch(() => {});
+  return next;
+}
+async function countLinesOnce(file, c) {
   let st;
   try { st = await stat(file); } catch { return 0; }
   if (st.size < c.offset) Object.assign(c, { offset: 0, count: 0 });

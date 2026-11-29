@@ -277,7 +277,7 @@ function switchStudy(name) {
   M.gen++; M.followWF = false; M.wfPlaceholder = false;
   Object.assign(S, { name, study: null, trials: [], sel: null, wf: null, arrivals: [], feas: [], front: [], frontSet: new Set(), dflt: null });
   $("selected").className = "empty"; $("selected").textContent = "Click a dot or a table row.";
-  for (const id of ["wfverdict", "wfeq", "wffolds"]) $(id).innerHTML = "";
+  for (const id of ["wfverdict", "wfeq", "wffolds", "hx", "hy"]) $(id).innerHTML = ""; // hx/hy: the old study's input names
   $("tab-wf").disabled = true; $("tab-search").disabled = false;
   tab("search");
   if (name) { history.replaceState(null, "", "?study=" + encodeURIComponent(name)); $("runsel").value = name; }
