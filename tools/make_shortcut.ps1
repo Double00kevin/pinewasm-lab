@@ -13,6 +13,7 @@ $lnk = Join-Path $desktop 'PineWASM Lab.lnk'
 $shell = New-Object -ComObject WScript.Shell
 $s = $shell.CreateShortcut($lnk)
 $s.TargetPath = $target
+$s.Arguments = ''   # clear leftovers when overwriting an older shortcut
 $s.WorkingDirectory = $repo
 $s.Description = 'Start the PineWASM Lab dashboard (this PC only) and open it'
 $s.Save()

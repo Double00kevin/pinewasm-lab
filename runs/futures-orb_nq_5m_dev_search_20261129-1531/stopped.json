@@ -1,0 +1,10 @@
+{
+  "study": "futures-orb_nq_5m_dev_search_20261129-1531",
+  "kind": "search",
+  "strategy": "strategies/futures/orb.pine",
+  "bars": "data/NQ_5m_dev.json",
+  "started": "2026-11-29T21:31:39.891Z",
+  "stoppedAt": "2026-11-29T21:31:48.549Z",
+  "by": "dashboard Stop button",
+  "pid": 26132
+}
