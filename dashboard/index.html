@@ -1,0 +1,445 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PineWASM Search</title>
+<style>
+:root {
+  color-scheme: dark;
+  --surface-0: #111111;
+  --surface-1: #191919;
+  --surface-2: #232323;
+  --border: #2e2e2e;
+  --grid: #2a2a2a;
+  --text-primary: #efefef;
+  --text-secondary: #9c9c9c;
+  --series-1: #338ced;   /* tuned / feasible trials */
+  --series-2: #e76624;   /* default settings */
+  --series-3: #00a888;   /* buy and hold, Pareto front */
+  --muted-mark: #4a4a4a; /* infeasible trials */
+  --good: #0aac23;
+  --bad: #eb6263;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--surface-0); color: var(--text-primary); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+header { padding: 14px 16px 10px; border-bottom: 1px solid var(--border); background: var(--surface-1); }
+h1 { font-size: 18px; margin: 0 0 6px; font-weight: 600; }
+h2 { font-size: 13px; margin: 0 0 8px; font-weight: 600; color: var(--text-secondary); text-transform: uppercase; letter-spacing: .04em; }
+.stats { display: flex; flex-wrap: wrap; gap: 6px 22px; color: var(--text-secondary); font-size: 13px; }
+.stats b { color: var(--text-primary); font-weight: 600; font-variant-numeric: tabular-nums; }
+.pill { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; border: 1px solid var(--border); }
+.pill.run { border-color: var(--series-1); color: var(--series-1); }
+.pill.done { border-color: var(--text-secondary); }
+nav { display: flex; gap: 4px; padding: 8px 16px 0; background: var(--surface-1); border-bottom: 1px solid var(--border); }
+nav button { background: none; border: 0; color: var(--text-secondary); padding: 8px 12px; font: inherit; cursor: pointer; border-bottom: 2px solid transparent; }
+nav button[aria-selected="true"] { color: var(--text-primary); border-bottom-color: var(--series-1); }
+nav button:disabled { opacity: .4; cursor: default; }
+main { padding: 16px; max-width: 2200px; margin: 0 auto; }
+.grid { display: grid; gap: 16px; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+@media (max-width: 1100px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+.card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px; padding: 14px; min-width: 0; }
+.chartbox { position: relative; width: 100%; }
+#cloud { width: 100%; height: clamp(320px, 52vh, 720px); display: block; cursor: crosshair; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: var(--text-secondary); margin-top: 8px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.sw { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.sw.line { height: 2px; width: 16px; border-radius: 1px; }
+.tip { position: absolute; pointer-events: none; background: var(--surface-2); border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; font-size: 12px; max-width: 320px; z-index: 5; display: none; box-shadow: 0 4px 16px rgba(0,0,0,.5); }
+.tip .k { color: var(--text-secondary); }
+.controls { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-bottom: 10px; font-size: 13px; color: var(--text-secondary); }
+select { background: var(--surface-2); color: var(--text-primary); border: 1px solid var(--border); border-radius: 6px; padding: 5px 8px; font: inherit; max-width: 100%; }
+.kv { display: grid; grid-template-columns: auto 1fr; gap: 3px 14px; font-size: 13px; }
+.kv .k { color: var(--text-secondary); }
+.kv .v { font-variant-numeric: tabular-nums; text-align: right; }
+.split { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+@media (max-width: 600px) { .split { grid-template-columns: 1fr; } }
+.tablewrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
+th, td { padding: 6px 8px; border-bottom: 1px solid var(--border); text-align: right; white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; }
+th { color: var(--text-secondary); font-weight: 600; cursor: pointer; user-select: none; position: sticky; top: 0; background: var(--surface-1); }
+th.sorted::after { content: " ▾"; }
+th.sorted.asc::after { content: " ▴"; }
+tbody tr { cursor: pointer; }
+tbody tr:hover { background: var(--surface-2); }
+tbody tr.sel { background: #1d2a3a; }
+.empty { color: var(--text-secondary); padding: 30px 0; text-align: center; }
+.verdict { font-size: 18px; font-weight: 700; margin: 0 0 8px; }
+.verdict.good { color: var(--good); } .verdict.bad { color: var(--bad); } .verdict.na { color: var(--text-secondary); }
+ul.reasons { margin: 0; padding-left: 18px; color: var(--text-secondary); }
+svg text { fill: var(--text-secondary); font-size: 11px; }
+.hidden { display: none !important; }
+.note { color: var(--text-secondary); font-size: 12px; margin-top: 8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">PineWASM search</h1>
+  <div class="stats" id="stats"><span>Loading…</span></div>
+</header>
+<nav role="tablist">
+  <button role="tab" id="tab-search" aria-selected="true">Search</button>
+  <button role="tab" id="tab-wf" aria-selected="false" disabled>Walk-forward</button>
+</nav>
+<main>
+  <section id="view-search">
+    <div class="grid">
+      <div class="card">
+        <h2>Every trial: profit factor vs max drawdown</h2>
+        <div class="chartbox"><canvas id="cloud" aria-label="Scatter of trials: profit factor against max drawdown percent"></canvas><div class="tip" id="cloudtip"></div></div>
+        <div class="legend">
+          <span><i class="sw" style="background:var(--series-1)"></i>Trial (enough trades)</span>
+          <span><i class="sw" style="background:var(--muted-mark)"></i>Too few trades</span>
+          <span><i class="sw" style="background:transparent;border:2px solid var(--series-3)"></i>Pareto front</span>
+          <span><i class="sw" style="background:var(--series-2);border-radius:1px;transform:rotate(45deg)"></i>Default settings</span>
+        </div>
+        <div class="note">Up and to the left is better. Hover a dot for its settings; click to select it.</div>
+      </div>
+      <div class="card" id="selcard">
+        <h2>Selected trial</h2>
+        <div id="selected" class="empty">Click a dot or a table row.</div>
+      </div>
+      <div class="card">
+        <h2>Heatmap: plateau or lone peak?</h2>
+        <div class="controls">
+          <label>X <select id="hx"></select></label>
+          <label>Y <select id="hy"></select></label>
+          <label>Cell <select id="hagg"><option value="median">median PF</option><option value="best">best PF</option></select></label>
+        </div>
+        <div class="chartbox" id="heatbox"></div>
+        <div class="note">Feasible trials only. A broad bright area is a plateau (good); one bright cell among dark ones is a lone peak (likely luck).</div>
+      </div>
+      <div class="card">
+        <h2>Top 50 trials with enough trades</h2>
+        <div class="tablewrap" id="tablewrap"></div>
+      </div>
+    </div>
+  </section>
+  <section id="view-wf" class="hidden">
+    <div class="grid">
+      <div class="card">
+        <h2>Verdict</h2>
+        <div id="wfverdict"></div>
+      </div>
+      <div class="card">
+        <h2>Out-of-sample equity, test months stitched</h2>
+        <div class="chartbox" id="wfeq"></div>
+      </div>
+      <div class="card" style="grid-column: 1 / -1">
+        <h2>Folds</h2>
+        <div class="tablewrap" id="wffolds"></div>
+      </div>
+    </div>
+  </section>
+</main>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const PF_CAP = 10;
+const S = { study: null, trials: [], sel: null, sort: { key: "pf", asc: false }, wf: null, arrivals: [] };
+
+const pfOf = (t) => (t.metrics ? (t.metrics.profitFactor === null ? PF_CAP : Math.min(t.metrics.profitFactor, PF_CAP)) : 0);
+const ddOf = (t) => (t.metrics ? t.metrics.maxDrawdownPct : 0);
+const fmt = (x, d = 2) => (x === null || x === undefined || Number.isNaN(x) ? "–" : Number(x).toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d }));
+const fmtPF = (m) => (m.profitFactor === null ? "∞" : fmt(m.profitFactor));
+const money = (x) => (x === null || x === undefined ? "–" : (x < 0 ? "−$" : "$") + fmt(Math.abs(x)));
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const day = (ms) => new Date(ms).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric", timeZone: "America/Chicago" });
+const titleOf = (id) => (S.study?.space.find((p) => String(p.id) === String(id))?.title ?? `input ${id}`);
+const showVal = (v) => (typeof v === "boolean" ? (v ? "yes" : "no") : typeof v === "number" ? +v.toFixed(4) : v);
+
+// ---------- data ----------
+async function getJSON(url) { const r = await fetch(url, { cache: "no-store" }); return r.ok ? r.json() : null; }
+async function poll() {
+  try {
+    const st = await getJSON("/api/study");
+    if (st) { const first = !S.study; S.study = st; if (first) initControls(); }
+    const r = await getJSON(`/api/trials?since=${S.trials.length}`);
+    if (r && r.trials.length) {
+      S.trials.push(...r.trials);
+      const now = Date.now(); for (let i = 0; i < r.trials.length; i++) S.arrivals.push(now);
+      onData();
+    } else if (r && r.total < S.trials.length) { S.trials = []; }
+    if (!S.wf) { const wf = await getJSON("/api/walkforward"); if (wf) { S.wf = wf; $("tab-wf").disabled = false; renderWF(); if (location.hash === "#wf") tab("wf"); } }
+    renderHeader();
+  } catch (e) { $("stats").innerHTML = `<span>Server not reachable (${esc(e.message)}). Retrying…</span>`; }
+  setTimeout(poll, 2000);
+}
+
+function pareto(feas) {
+  const pts = [...feas].sort((a, b) => ddOf(a) - ddOf(b) || pfOf(b) - pfOf(a));
+  const out = []; let best = -Infinity;
+  for (const t of pts) if (pfOf(t) > best) { out.push(t); best = pfOf(t); }
+  return out;
+}
+
+function onData() {
+  S.feas = S.trials.filter((t) => t.feasible);
+  S.front = pareto(S.feas);
+  S.frontSet = new Set(S.front);
+  S.dflt = S.trials.find((t) => t.isDefault);
+  if (!S.sel && S.dflt) S.sel = S.dflt;
+  drawCloud(); renderHeat(); renderTable(); renderSelected();
+}
+
+// ---------- header ----------
+function renderHeader() {
+  const st = S.study; if (!st) { $("stats").innerHTML = "<span>Waiting for study.json…</span>"; return; }
+  document.title = `${st.study} · PineWASM`;
+  $("title").textContent = `${st.study}`;
+  const total = st.settings?.trials ?? "?";
+  const running = st.status === "running";
+  let rate;
+  if (!running && st.seconds) rate = S.trials.length / st.seconds;
+  else { const cut = Date.now() - 20000; S.arrivals = S.arrivals.filter((t) => t >= cut); rate = S.arrivals.length / 20; }
+  const best = S.feas?.length ? Math.max(...S.feas.map(pfOf)) : null;
+  const c = st.costs || {};
+  $("stats").innerHTML = [
+    `<span class="pill ${running ? "run" : "done"}">${running ? "running" : esc(st.status)}</span>`,
+    `<span>Strategy <b>${esc(st.strategy)}</b></span>`,
+    `<span>Data <b>${esc(st.range.from)} → ${esc(st.range.to)}</b> (${fmt(st.barsCount, 0)} bars)</span>`,
+    `<span>Trials <b>${S.trials.length} / ${total}</b></span>`,
+    `<span>Speed <b>${fmt(rate, 1)}/s</b></span>`,
+    `<span>Best feasible PF <b>${best === null ? "–" : best >= PF_CAP ? "∞" : fmt(best)}</b></span>`,
+    `<span>Costs <b>${esc(c.commissionType)} ${esc(c.commissionValue)}, slippage ${esc(c.slippageTicks)} tick(s)</b></span>`,
+  ].join("");
+}
+
+// ---------- dot cloud ----------
+const cloud = { cv: $("cloud"), pad: { l: 52, r: 16, t: 12, b: 40 }, pts: [] };
+function niceMax(v) { if (v <= 0) return 1; const p = 10 ** Math.floor(Math.log10(v)); for (const m of [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10]) if (m * p >= v) return m * p; return 10 * p; }
+function ticks(max, n = 5) { const step = niceMax(max / n); const out = []; for (let v = 0; v <= max + 1e-9; v += step) out.push(+v.toFixed(6)); return out; }
+function drawCloud() {
+  const cv = cloud.cv, dpr = window.devicePixelRatio || 1;
+  const W = cv.clientWidth, H = cv.clientHeight;
+  cv.width = W * dpr; cv.height = H * dpr;
+  const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  const { l, r, t, b } = cloud.pad, pw = W - l - r, ph = H - t - b;
+  const valid = S.trials.filter((x) => x.metrics);
+  const xMax = niceMax(Math.max(1, ...valid.map(ddOf)) * 1.05);
+  const yMax = niceMax(Math.max(1.5, ...valid.map(pfOf)) * 1.05);
+  const X = (v) => l + (v / xMax) * pw, Y = (v) => t + ph - (v / yMax) * ph;
+  cloud.X = X; cloud.Y = Y;
+  g.font = "11px system-ui, sans-serif"; g.fillStyle = css("--text-secondary"); g.strokeStyle = css("--grid"); g.lineWidth = 1;
+  for (const v of ticks(yMax)) { g.beginPath(); g.moveTo(l, Y(v) + .5); g.lineTo(l + pw, Y(v) + .5); g.stroke(); g.textAlign = "right"; g.textBaseline = "middle"; g.fillText(v, l - 6, Y(v)); }
+  for (const v of ticks(xMax)) { g.textAlign = "center"; g.textBaseline = "top"; g.fillText(v + "%", X(v), t + ph + 6); }
+  // PF = 1 reference (break-even)
+  if (yMax > 1) { g.strokeStyle = css("--text-secondary"); g.setLineDash([4, 4]); g.beginPath(); g.moveTo(l, Y(1) + .5); g.lineTo(l + pw, Y(1) + .5); g.stroke(); g.setLineDash([]); g.textAlign = "left"; g.textBaseline = "bottom"; g.fillText("break-even (PF 1)", l + 4, Y(1) - 2); }
+  g.textAlign = "center"; g.textBaseline = "bottom"; g.fillText("Max drawdown (% of equity peak) →", l + pw / 2, H - 2);
+  g.save(); g.translate(12, t + ph / 2); g.rotate(-Math.PI / 2); g.textBaseline = "middle"; g.fillText("Profit factor →", 0, 0); g.restore();
+  const surf = css("--surface-1"), muted = css("--muted-mark"), s1 = css("--series-1"), s2 = css("--series-2"), s3 = css("--series-3");
+  const dot = (x, y, rad, fill) => { g.beginPath(); g.arc(x, y, rad, 0, 2 * Math.PI); g.fillStyle = fill; g.fill(); g.lineWidth = 1.5; g.strokeStyle = surf; g.stroke(); };
+  cloud.pts = [];
+  for (const tr of valid) if (!tr.feasible) { const x = X(ddOf(tr)), y = Y(pfOf(tr)); dot(x, y, 3.5, muted); cloud.pts.push([x, y, tr]); }
+  for (const tr of S.feas || []) { const x = X(ddOf(tr)), y = Y(pfOf(tr)); dot(x, y, 4, s1); cloud.pts.push([x, y, tr]); }
+  if (S.front?.length) {
+    g.strokeStyle = s3; g.lineWidth = 2; g.beginPath();
+    S.front.forEach((tr, i) => { const x = X(ddOf(tr)), y = Y(pfOf(tr)); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke();
+    for (const tr of S.front) { g.beginPath(); g.arc(X(ddOf(tr)), Y(pfOf(tr)), 6, 0, 2 * Math.PI); g.strokeStyle = s3; g.lineWidth = 2; g.stroke(); }
+  }
+  if (S.dflt?.metrics) { const x = X(ddOf(S.dflt)), y = Y(pfOf(S.dflt)); g.save(); g.translate(x, y); g.rotate(Math.PI / 4); g.fillStyle = s2; g.strokeStyle = surf; g.lineWidth = 2; g.fillRect(-6, -6, 12, 12); g.strokeRect(-6, -6, 12, 12); g.restore(); }
+  if (S.sel?.metrics) { g.beginPath(); g.arc(X(ddOf(S.sel)), Y(pfOf(S.sel)), 9, 0, 2 * Math.PI); g.strokeStyle = css("--text-primary"); g.lineWidth = 2; g.stroke(); }
+  if (!valid.length) { g.fillStyle = css("--text-secondary"); g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("Waiting for trials…", l + pw / 2, t + ph / 2); }
+}
+function nearest(ev) {
+  const rect = cloud.cv.getBoundingClientRect(), mx = ev.clientX - rect.left, my = ev.clientY - rect.top;
+  let best = null, bd = 14 * 14;
+  for (const [x, y, tr] of cloud.pts) { const d = (x - mx) ** 2 + (y - my) ** 2; if (d < bd) { bd = d; best = tr; } }
+  return { tr: best, mx, my };
+}
+function trialTip(tr) {
+  const m = tr.metrics;
+  const ins = Object.entries(tr.inputs).map(([k, v]) => `<div><span class="k">${esc(titleOf(k))}:</span> ${esc(showVal(v))}</div>`).join("");
+  return `<div><b>Trial ${tr.trial}</b>${tr.isDefault ? " (defaults)" : ""}${tr.feasible ? "" : " · too few trades"}</div>` +
+    (m ? `<div>PF ${fmtPF(m)} · DD ${fmt(m.maxDrawdownPct)}% · ${m.trades} trades · net ${money(m.netProfit)}</div>` : `<div>error: ${esc(tr.error)}</div>`) + `<div style="margin-top:4px">${ins}</div>`;
+}
+function placeTip(tip, box, mx, my) {
+  tip.style.display = "block";
+  const bw = box.clientWidth, tw = tip.offsetWidth, th = tip.offsetHeight;
+  tip.style.left = Math.max(0, Math.min(mx + 14, bw - tw)) + "px";
+  tip.style.top = Math.max(0, my - th - 12) + "px";
+}
+cloud.cv.addEventListener("mousemove", (ev) => {
+  const { tr, mx, my } = nearest(ev), tip = $("cloudtip");
+  if (!tr) { tip.style.display = "none"; return; }
+  tip.innerHTML = trialTip(tr); placeTip(tip, cloud.cv.parentElement, mx, my);
+});
+cloud.cv.addEventListener("mouseleave", () => { $("cloudtip").style.display = "none"; });
+cloud.cv.addEventListener("click", (ev) => { const { tr } = nearest(ev); if (tr) select(tr); });
+function select(tr) { S.sel = tr; drawCloud(); renderSelected(); renderTable(); }
+
+// ---------- selected trial ----------
+function renderSelected() {
+  const tr = S.sel, box = $("selected");
+  if (!tr) return;
+  box.className = "";
+  const m = tr.metrics;
+  if (!m) { box.innerHTML = `Trial ${tr.trial} failed: ${esc(tr.error)}`; return; }
+  const ins = Object.entries(tr.inputs).map(([k, v]) => `<div class="k">${esc(titleOf(k))}</div><div class="v">${esc(showVal(v))}</div>`).join("");
+  const rows = [["Profit factor", fmtPF(m)], ["Max drawdown", fmt(m.maxDrawdownPct) + "% (" + money(m.maxDrawdown) + ")"], ["Net profit", money(m.netProfit)],
+    ["Trades / wins", `${m.trades} / ${m.wins} (${m.trades ? fmt((100 * m.wins) / m.trades, 0) : 0}%)`], ["Avg trade", money(m.avgTrade)],
+    ["Expectancy", money(m.expectancy)], ["Buy and hold", fmt(m.buyHoldReturn) + "%"]];
+  box.innerHTML = `<div style="margin-bottom:8px"><b>Trial ${tr.trial}</b>${tr.isDefault ? " · default settings" : ""}${tr.feasible ? "" : " · <span style='color:var(--bad)'>too few trades</span>"}${S.frontSet?.has(tr) ? " · on Pareto front" : ""}</div>
+    <div class="split"><div class="kv">${ins}</div><div class="kv">${rows.map(([k, v]) => `<div class="k">${k}</div><div class="v">${v}</div>`).join("")}</div></div>
+    <div style="margin-top:12px" class="chartbox" id="seleq"></div>`;
+  const time = S.study?.buyHold?.time || [];
+  const series = [{ name: `Trial ${tr.trial}`, color: css("--series-1"), values: m.equity }];
+  if (S.dflt?.metrics && S.dflt !== tr) series.push({ name: "Default settings", color: css("--series-2"), values: S.dflt.metrics.equity });
+  if (S.study?.buyHold) series.push({ name: "Buy and hold", color: css("--series-3"), values: S.study.buyHold.equity });
+  lineChart($("seleq"), time, series, 220);
+}
+
+// ---------- line chart (SVG) with crosshair ----------
+function lineChart(box, time, series, height) {
+  const W = Math.max(280, box.clientWidth || 500), H = height, l = 64, r = 10, t = 10, b = 24, pw = W - l - r, ph = H - t - b;
+  const n = Math.max(...series.map((s) => s.values.length));
+  if (!n) { box.innerHTML = "<div class='empty'>No equity data.</div>"; return; }
+  const all = series.flatMap((s) => s.values);
+  let lo = Math.min(...all), hi = Math.max(...all); const padv = (hi - lo) * 0.08 || 1; lo -= padv; hi += padv;
+  const X = (i) => l + (i / Math.max(1, n - 1)) * pw, Y = (v) => t + ph - ((v - lo) / (hi - lo)) * ph;
+  const yt = []; const step = niceMax((hi - lo) / 4); for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) yt.push(v);
+  const xt = [0, Math.floor((n - 1) / 2), n - 1];
+  let svg = `<svg width="100%" viewBox="0 0 ${W} ${H}" role="img" aria-label="Equity curves">`;
+  for (const v of yt) svg += `<line x1="${l}" x2="${l + pw}" y1="${Y(v)}" y2="${Y(v)}" stroke="${css("--grid")}"/><text x="${l - 6}" y="${Y(v) + 4}" text-anchor="end">${money(v).replace(".00", "")}</text>`;
+  for (const i of xt) if (time[i]) svg += `<text x="${X(i)}" y="${H - 6}" text-anchor="${i === 0 ? "start" : i === n - 1 ? "end" : "middle"}">${esc(day(time[i]))}</text>`;
+  for (const s of series) svg += `<polyline fill="none" stroke="${s.color}" stroke-width="2" stroke-linejoin="round" points="${s.values.map((v, i) => `${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join(" ")}"/>`;
+  svg += `<line class="xh" x1="0" x2="0" y1="${t}" y2="${t + ph}" stroke="${css("--text-secondary")}" visibility="hidden"/>`;
+  svg += `<rect x="${l}" y="${t}" width="${pw}" height="${ph}" fill="transparent"/></svg>`;
+  const legend = series.map((s) => `<span><i class="sw line" style="background:${s.color}"></i>${esc(s.name)}</span>`).join("");
+  box.innerHTML = svg + `<div class="legend">${legend}</div><div class="tip"></div>`;
+  const el = box.querySelector("svg"), xh = el.querySelector(".xh"), tip = box.querySelector(".tip");
+  el.addEventListener("mousemove", (ev) => {
+    const rect = el.getBoundingClientRect(), sx = ((ev.clientX - rect.left) / rect.width) * W;
+    const i = Math.round(((sx - l) / pw) * (n - 1));
+    if (i < 0 || i >= n) { xh.setAttribute("visibility", "hidden"); tip.style.display = "none"; return; }
+    xh.setAttribute("x1", X(i)); xh.setAttribute("x2", X(i)); xh.setAttribute("visibility", "visible");
+    tip.innerHTML = `<div class="k">${time[i] ? esc(day(time[i])) : "point " + i}</div>` + series.map((s) => `<div><i class="sw line" style="background:${s.color}"></i> ${esc(s.name)}: ${money(s.values[i])}</div>`).join("");
+    placeTip(tip, box, ev.clientX - box.getBoundingClientRect().left, ev.clientY - box.getBoundingClientRect().top);
+  });
+  el.addEventListener("mouseleave", () => { xh.setAttribute("visibility", "hidden"); tip.style.display = "none"; });
+}
+
+// ---------- heatmap ----------
+function initControls() {
+  const opts = S.study.space.map((p) => `<option value="${p.id}">${esc(p.title)}</option>`).join("");
+  $("hx").innerHTML = opts; $("hy").innerHTML = opts;
+  const nums = S.study.space.filter((p) => p.type === "range");
+  $("hx").value = String((nums[0] || S.study.space[0]).id);
+  $("hy").value = String((nums[1] || S.study.space[1] || S.study.space[0]).id);
+  for (const id of ["hx", "hy", "hagg"]) $(id).addEventListener("change", renderHeat);
+}
+function bins(p) {
+  if (p.type === "choice") return { labels: p.choices.map(showVal), idx: (v) => p.choices.indexOf(v) };
+  const count = p.step ? Math.round((p.hi - p.lo) / p.step) + 1 : 20;
+  if (count <= 30) return { labels: Array.from({ length: count }, (_, i) => showVal(p.lo + i * p.step)), idx: (v) => Math.round((v - p.lo) / p.step) };
+  const w = (p.hi - p.lo) / 20;
+  return { labels: Array.from({ length: 20 }, (_, i) => showVal(p.lo + (i + 0.5) * w)), idx: (v) => Math.min(19, Math.floor((v - p.lo) / w)) };
+}
+const RAMP = ["#0e3d7e", "#1757ac", "#2370cd", "#338ced", "#6aabf1", "#9dc8f7", "#cce3fd"];
+function rampColor(f) {
+  f = Math.max(0, Math.min(1, f)); const x = f * (RAMP.length - 1), i = Math.min(RAMP.length - 2, Math.floor(x)), u = x - i;
+  const a = RAMP[i].match(/\w\w/g).map((h) => parseInt(h, 16)), b = RAMP[i + 1].match(/\w\w/g).map((h) => parseInt(h, 16));
+  return `rgb(${a.map((c, k) => Math.round(c + (b[k] - c) * u)).join(",")})`;
+}
+function renderHeat() {
+  const box = $("heatbox");
+  if (!S.study || !S.feas?.length) { box.innerHTML = "<div class='empty'>Waiting for feasible trials…</div>"; return; }
+  const px = S.study.space.find((p) => String(p.id) === $("hx").value), py = S.study.space.find((p) => String(p.id) === $("hy").value);
+  const bx = bins(px), by = bins(py), agg = $("hagg").value;
+  const cells = new Map();
+  for (const t of S.feas) {
+    const i = bx.idx(t.inputs[px.id]), j = by.idx(t.inputs[py.id]); if (i < 0 || j < 0) continue;
+    const k = `${i},${j}`; if (!cells.has(k)) cells.set(k, []); cells.get(k).push(pfOf(t));
+  }
+  const val = new Map(); for (const [k, v] of cells) { v.sort((a, b) => a - b); val.set(k, agg === "best" ? v[v.length - 1] : v[Math.floor((v.length - 1) / 2)]); }
+  const vs = [...val.values()]; const lo = Math.min(...vs), hi = Math.max(...vs);
+  const W = Math.max(280, box.clientWidth || 500), l = 70, b = 46, t = 6, r = 8;
+  const cw = (W - l - r) / bx.labels.length, ch = Math.max(14, Math.min(30, cw)), H = t + ch * by.labels.length + b;
+  const every = (n, room) => Math.max(1, Math.ceil(n / Math.max(1, Math.floor(room))));
+  let svg = `<svg width="100%" viewBox="0 0 ${W} ${H}" role="img" aria-label="Heatmap of profit factor by two inputs">`;
+  for (let i = 0; i < bx.labels.length; i++) for (let j = 0; j < by.labels.length; j++) {
+    const k = `${i},${j}`, x = l + i * cw, y = t + (by.labels.length - 1 - j) * ch;
+    const has = val.has(k);
+    svg += `<rect data-k="${k}" x="${x + 1}" y="${y + 1}" width="${Math.max(1, cw - 2)}" height="${ch - 2}" rx="2" fill="${has ? rampColor(hi > lo ? (val.get(k) - lo) / (hi - lo) : 1) : css("--surface-2")}"/>`;
+  }
+  const sx = every(bx.labels.length, (W - l) / 44), sy = every(by.labels.length, (ch * by.labels.length) / 14);
+  bx.labels.forEach((lab, i) => { if (i % sx === 0) svg += `<text x="${l + i * cw + cw / 2}" y="${t + ch * by.labels.length + 14}" text-anchor="middle">${esc(lab)}</text>`; });
+  by.labels.forEach((lab, j) => { if (j % sy === 0) svg += `<text x="${l - 6}" y="${t + (by.labels.length - 1 - j) * ch + ch / 2 + 4}" text-anchor="end">${esc(lab)}</text>`; });
+  svg += `<text x="${l + (W - l) / 2}" y="${H - 6}" text-anchor="middle">${esc(px.title)} →</text></svg>`;
+  const grad = RAMP.map((c, i) => `${c} ${(i / (RAMP.length - 1)) * 100}%`).join(",");
+  box.innerHTML = `<div class="note" style="margin:0 0 4px">↑ ${esc(py.title)}</div>` + svg +
+    `<div class="legend" style="align-items:center"><span>${agg} PF ${fmt(lo)}</span><span style="width:140px;height:10px;border-radius:2px;background:linear-gradient(90deg,${grad})"></span><span>${fmt(hi)}${hi >= PF_CAP ? " (∞ capped)" : ""}</span><span><i class="sw" style="background:var(--surface-2);border-radius:2px"></i>not tried</span></div><div class="tip"></div>`;
+  const tip = box.querySelector(".tip");
+  box.querySelector("svg").addEventListener("mousemove", (ev) => {
+    const k = ev.target.getAttribute && ev.target.getAttribute("data-k"); if (!k) { tip.style.display = "none"; return; }
+    const [i, j] = k.split(",").map(Number), arr = cells.get(k);
+    tip.innerHTML = `<div>${esc(px.title)}: <b>${esc(bx.labels[i])}</b></div><div>${esc(py.title)}: <b>${esc(by.labels[j])}</b></div>` +
+      (arr ? `<div>${arr.length} trial(s) · median PF ${fmt(arr[Math.floor((arr.length - 1) / 2)])} · best ${fmt(arr[arr.length - 1])}</div>` : "<div>not tried</div>");
+    const br = box.getBoundingClientRect(); placeTip(tip, box, ev.clientX - br.left, ev.clientY - br.top);
+  });
+  box.querySelector("svg").addEventListener("mouseleave", () => { tip.style.display = "none"; });
+}
+
+// ---------- table ----------
+const COLS = [
+  { key: "trial", label: "Trial", get: (t) => t.trial, show: (t) => t.trial + (t.isDefault ? " (default)" : "") },
+  { key: "pf", label: "PF", get: pfOf, show: (t) => fmtPF(t.metrics) },
+  { key: "dd", label: "Max DD %", get: ddOf, show: (t) => fmt(ddOf(t)) },
+  { key: "net", label: "Net", get: (t) => t.metrics.netProfit, show: (t) => money(t.metrics.netProfit) },
+  { key: "trades", label: "Trades", get: (t) => t.metrics.trades, show: (t) => t.metrics.trades },
+  { key: "win", label: "Win %", get: (t) => (t.metrics.trades ? t.metrics.wins / t.metrics.trades : 0), show: (t) => fmt(t.metrics.trades ? (100 * t.metrics.wins) / t.metrics.trades : 0, 0) },
+  { key: "avg", label: "Avg trade", get: (t) => t.metrics.avgTrade, show: (t) => money(t.metrics.avgTrade) },
+];
+function renderTable() {
+  const wrap = $("tablewrap");
+  if (!S.feas?.length) { wrap.innerHTML = "<div class='empty'>No trials with enough trades yet.</div>"; return; }
+  const inCols = (S.study?.space || []).map((p) => ({ key: "in" + p.id, label: p.title, get: (t) => t.inputs[p.id], show: (t) => showVal(t.inputs[p.id]), input: true }));
+  const cols = [...COLS, ...inCols];
+  const c = cols.find((x) => x.key === S.sort.key) || COLS[1];
+  const rows = [...S.feas].sort((a, b) => { const va = c.get(a), vb = c.get(b); return (va < vb ? -1 : va > vb ? 1 : 0) * (S.sort.asc ? 1 : -1); }).slice(0, 50);
+  wrap.innerHTML = `<table><thead><tr>${cols.map((x) => `<th data-k="${x.key}" class="${x.key === c.key ? "sorted" + (S.sort.asc ? " asc" : "") : ""}" title="${esc(x.label)}">${esc(x.input && x.label.length > 18 ? x.label.slice(0, 17) + "…" : x.label)}</th>`).join("")}</tr></thead><tbody>` +
+    rows.map((t) => `<tr data-t="${t.trial}" class="${t === S.sel ? "sel" : ""}">${cols.map((x) => `<td>${esc(x.show(t))}</td>`).join("")}</tr>`).join("") + "</tbody></table>";
+  wrap.querySelectorAll("th").forEach((th) => th.addEventListener("click", () => { const k = th.dataset.k; S.sort = { key: k, asc: S.sort.key === k ? !S.sort.asc : k === "dd" }; renderTable(); }));
+  wrap.querySelectorAll("tbody tr").forEach((tr) => tr.addEventListener("click", () => select(S.trials.find((t) => t.trial === Number(tr.dataset.t)))));
+}
+
+// ---------- walk-forward ----------
+function renderWF() {
+  const wf = S.wf; if (!wf) return;
+  const cls = wf.verdict === "holds up" ? "good" : wf.verdict === "doesn't hold up" ? "bad" : "na";
+  const c = wf.combined;
+  $("wfverdict").innerHTML = `<p class="verdict ${cls}">${esc(wf.verdict.toUpperCase())}</p><ul class="reasons">${wf.reasons.map((r) => `<li>${esc(r)}</li>`).join("")}</ul>
+    <div class="kv" style="margin-top:12px"><div class="k">Out-of-sample trades</div><div class="v">${c.trades}</div>
+    <div class="k">Stitched return (tuned / defaults / buy and hold)</div><div class="v">${fmt(c.stitchedReturnPct)}% / ${fmt(c.defaultsStitchedReturnPct)}% / ${fmt(c.buyHoldStitchedReturnPct)}%</div>
+    <div class="k">Stitched max drawdown</div><div class="v">${fmt(c.maxDrawdownPct)}%</div></div>` +
+    (wf.finalist ? `<div class="note">Finalist for the one-time holdout check: ${Object.entries(wf.finalist.inputs).map(([k, v]) => `${esc(titleFromWF(k))} = <b>${esc(showVal(v))}</b>`).join(", ")}</div>` : "");
+  lineChart($("wfeq"), wf.stitched.time, [
+    { name: "Tuned (picked each fold)", color: css("--series-1"), values: wf.stitched.equity },
+    { name: "Default settings", color: css("--series-2"), values: wf.stitched.defaults },
+    { name: "Buy and hold", color: css("--series-3"), values: wf.stitched.buyHold },
+  ], 280);
+  const rows = wf.folds.map((f) => `<tr><td>${f.fold}</td><td>${esc(f.tuneWindow.from)} → ${esc(f.tuneWindow.to)}</td><td>${esc(f.testWindow.from)} → ${esc(f.testWindow.to)}</td>
+    <td style="text-align:left;white-space:normal;min-width:220px">${f.picked ? Object.entries(f.picked.inputs).map(([k, v]) => `${esc(titleFromWF(k))}=${esc(showVal(v))}`).join(", ") : "none (too few trades)"}</td>
+    <td>${f.tune ? fmtPF(f.tune) : "–"}</td><td>${f.test ? fmtPF(f.test) : "–"}</td><td>${f.test ? f.test.trades : "–"}</td><td>${f.test ? money(f.test.netProfit) : "–"}</td>
+    <td>${money(f.defaultsTest.netProfit)}</td><td>${fmt(f.buyHoldTestPct)}%</td></tr>`).join("");
+  $("wffolds").innerHTML = `<table><thead><tr><th>Fold</th><th>Tune</th><th>Test</th><th style="text-align:left">Picked settings</th><th>Tune PF</th><th>Test PF</th><th>Test trades</th><th>Test net</th><th>Defaults test net</th><th>Buy &amp; hold test</th></tr></thead><tbody>${rows}</tbody></table>`;
+  $("wffolds").querySelectorAll("tbody tr").forEach((tr) => (tr.style.cursor = "default"));
+}
+const titleFromWF = (k) => (S.wf?.space.find((p) => String(p.id) === String(k))?.title ?? titleOf(k));
+
+// ---------- tabs, resize ----------
+function tab(which) {
+  $("tab-search").setAttribute("aria-selected", which === "search"); $("tab-wf").setAttribute("aria-selected", which === "wf");
+  $("view-search").classList.toggle("hidden", which !== "search"); $("view-wf").classList.toggle("hidden", which !== "wf");
+  if (which === "wf") renderWF(); else onData();
+}
+$("tab-search").addEventListener("click", () => tab("search"));
+$("tab-wf").addEventListener("click", () => tab("wf"));
+let rz; window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { if (S.trials.length) onData(); if (S.wf && !$("view-wf").classList.contains("hidden")) renderWF(); }, 150); });
+poll();
+</script>
+</body>
+</html>

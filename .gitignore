@@ -10,4 +10,4 @@ runs/*.sqlite*
 .DS_Store
 Thumbs.db
 runs/parity/tv_QQQ_*.json
-runs/*/trials.jsonl
+runs/*/*trials*.jsonl
