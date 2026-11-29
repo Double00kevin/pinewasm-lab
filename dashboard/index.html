@@ -220,8 +220,13 @@ function drawCloud() {
   const { l, r, t, b } = cloud.pad, pw = W - l - r, ph = H - t - b;
   const valid = S.trials.filter((x) => x.metrics);
   const xMax = niceMax(Math.max(1, ...valid.map(ddOf)) * 1.05);
-  const yMax = niceMax(Math.max(1.5, ...valid.map(pfOf)) * 1.05);
-  const X = (v) => l + (v / xMax) * pw, Y = (v) => t + ph - (v / yMax) * ph;
+  // Scale the y-axis to the 95th percentile so one lucky outlier can't squash the cloud;
+  // anything above is drawn as a triangle pinned to the top edge.
+  const pfs = valid.map(pfOf).sort((a, b) => a - b);
+  const p95 = pfs.length ? pfs[Math.min(pfs.length - 1, Math.floor(0.95 * (pfs.length - 1)))] : 1.5;
+  const yMax = niceMax(Math.min(PF_CAP, Math.max(1.5, p95 * 1.15)));
+  const X = (v) => l + (v / xMax) * pw, Y = (v) => t + ph - (Math.min(v, yMax) / yMax) * ph;
+  cloud.yMax = yMax;
   cloud.X = X; cloud.Y = Y;
   g.font = "11px system-ui, sans-serif"; g.fillStyle = css("--text-secondary"); g.strokeStyle = css("--grid"); g.lineWidth = 1;
   for (const v of ticks(yMax)) { g.beginPath(); g.moveTo(l, Y(v) + .5); g.lineTo(l + pw, Y(v) + .5); g.stroke(); g.textAlign = "right"; g.textBaseline = "middle"; g.fillText(v, l - 6, Y(v)); }
@@ -231,10 +236,13 @@ function drawCloud() {
   g.textAlign = "center"; g.textBaseline = "bottom"; g.fillText("Max drawdown (% of equity peak) →", l + pw / 2, H - 2);
   g.save(); g.translate(12, t + ph / 2); g.rotate(-Math.PI / 2); g.textBaseline = "middle"; g.fillText("Profit factor →", 0, 0); g.restore();
   const surf = css("--surface-1"), muted = css("--muted-mark"), s1 = css("--series-1"), s2 = css("--series-2"), s3 = css("--series-3");
-  const dot = (x, y, rad, fill) => { g.beginPath(); g.arc(x, y, rad, 0, 2 * Math.PI); g.fillStyle = fill; g.fill(); g.lineWidth = 1.5; g.strokeStyle = surf; g.stroke(); };
+  const dot = (x, y, rad, fill, over) => { g.beginPath(); if (over) { g.moveTo(x, y - rad - 2); g.lineTo(x + rad + 1, y + rad); g.lineTo(x - rad - 1, y + rad); g.closePath(); } else g.arc(x, y, rad, 0, 2 * Math.PI); g.fillStyle = fill; g.fill(); g.lineWidth = 1.5; g.strokeStyle = surf; g.stroke(); };
+  const over = (tr) => pfOf(tr) > yMax;
   cloud.pts = [];
-  for (const tr of valid) if (!tr.feasible) { const x = X(ddOf(tr)), y = Y(pfOf(tr)); dot(x, y, 3.5, muted); cloud.pts.push([x, y, tr]); }
-  for (const tr of S.feas || []) { const x = X(ddOf(tr)), y = Y(pfOf(tr)); dot(x, y, 4, s1); cloud.pts.push([x, y, tr]); }
+  for (const tr of valid) if (!tr.feasible) { const x = X(ddOf(tr)), y = Y(pfOf(tr)); dot(x, y, 3.5, muted, over(tr)); cloud.pts.push([x, y, tr]); }
+  for (const tr of S.feas || []) { const x = X(ddOf(tr)), y = Y(pfOf(tr)); dot(x, y, 4, s1, over(tr)); cloud.pts.push([x, y, tr]); }
+  const nOver = valid.filter(over).length;
+  if (nOver) { g.fillStyle = css("--text-secondary"); g.textAlign = "right"; g.textBaseline = "top"; g.fillText(`▲ ${nOver} trial(s) above PF ${yMax} (hover for values)`, l + pw - 4, t + 2); }
   if (S.front?.length) {
     g.strokeStyle = s3; g.lineWidth = 2; g.beginPath();
     S.front.forEach((tr, i) => { const x = X(ddOf(tr)), y = Y(pfOf(tr)); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke();
