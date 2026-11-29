@@ -26,3 +26,4 @@ Rebuild: `tools/merge_moomoo.py` (from raw connector dumps), then `python tools/
 - **2026-11-27:** search `orb_qqq5m_first`: `strategies/orb.pine` on `data/QQQ_5m_rth_dev.json` (2025-12-01 → 2026-09-30), 200 trials, NSGA-II, min 10 trades.
 - **2026-11-29:** walk-forward `orb_qqq5m_wf1`: `strategies/orb.pine` on `data/QQQ_5m_rth_dev.json` (2025-12-01 → 2026-09-30), tune 4 mo / test 1 mo / step 1 mo, 500 trials per fold.
 - **2026-11-29:** walk-forward `ema_atr_qqq5m_wf1`: `strategies/ema_atr.pine` on `data/QQQ_5m_rth_dev.json` (2025-12-01 → 2026-09-30), tune 4 mo / test 1 mo / step 1 mo, 500 trials per fold.
+- **2026-11-29:** Parity checks: EMA/ATR 34/34 (Sep 2026) and VWAP pullback 17/17 (Jun-Sep 2026) on TradingView's bars. VWAP on MooMoo bars matched 11/17 because the feeds report different volume. See `runs/parity/RESULT.md`.
