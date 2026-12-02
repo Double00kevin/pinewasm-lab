@@ -46,7 +46,7 @@ def guard_holdout(path: Path, bars: dict, final: bool):
         raise HoldoutRefused(
             f"REFUSED: {path.name} is the locked holdout set (name or meta.split says 'holdout').\n"
             "The holdout is never used for searching or tuning. Use the dev file instead.\n"
-            "To judge ONE finished settings set on it, once: search --final --set ... (see README)."
+            "To judge the finalist of a walk-forward that holds up on it, once: search --final --set-from ... (see README)."
         )
 
 

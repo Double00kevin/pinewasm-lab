@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import signal
 import time
 from pathlib import Path
 
@@ -10,7 +11,7 @@ from . import final as final_mod
 from . import plateau
 from . import space as sp
 from . import walkforward as wf
-from .pool import ROOT, Pool, default_pool_size
+from .pool import ROOT, SHUTTING_DOWN, Pool, default_pool_size
 from .search import describe, pf_value, run_one, run_search
 
 
@@ -33,19 +34,30 @@ def parser():
     _common(s)
     s.add_argument("--trials", type=int, default=1000)
     s.add_argument("--final", action="store_true", help="one-time holdout check of ONE settings set (no search)")
-    s.add_argument("--set", action="append", metavar="ID_OR_TITLE=VALUE", help="with --final: a setting (repeat)")
-    s.add_argument("--set-from", metavar="FILE", help="with --final: settings from a JSON file, e.g. runs/<study>/finalist.json")
+    s.add_argument("--set", action="append", metavar="ID_OR_TITLE=VALUE", help="refused with --final (kept so the refusal is plain)")
+    s.add_argument("--set-from", metavar="FILE", help="with --final: runs/<study>/finalist.json of a walk-forward that holds up")
     w = sub.add_parser("walkforward", help="rolling tune/test windows over the dev set")
     _common(w)
     w.add_argument("--trials", type=int, default=300, help="trials per fold (default 300)")
     w.add_argument("--tune-months", type=int, default=4)
     w.add_argument("--test-months", type=int, default=1)
     w.add_argument("--step-months", type=int, default=1)
+    w.add_argument("--noise-runs", type=wf.noise_runs_arg, default=wf.NOISE_RUNS_DEFAULT, metavar="N",
+                   help=f"coin-flip noise versions to test against (default {wf.NOISE_RUNS_DEFAULT}; 0, or "
+                        f"{wf.NOISE_RUNS_MIN} to {wf.NOISE_RUNS_MAX}). 0 means the verdict can't be 'holds up'")
     return ap
+
+
+def _sigterm(signum, frame):
+    # Stop (dashboard) sends SIGTERM: exit through the normal path so temp noise files are removed and workers closed.
+    SHUTTING_DOWN.set()
+    raise SystemExit(143)
 
 
 def main(argv=None) -> int:
     args = parser().parse_args(argv)
+    if hasattr(signal, "SIGTERM"):
+        signal.signal(signal.SIGTERM, _sigterm)
     strategy, bars_path = args.strategy.resolve(), args.bars.resolve()
     for p in (strategy, bars_path):
         if not p.exists():
@@ -133,7 +145,8 @@ def _walkforward(pool, args, strategy, bars_path, bars, runs_dir, study_dir, d) 
     c.append_run_log(runs_dir, f"- **{c.today()}:** walk-forward `{args.study}`: `{c.rel(strategy)}` on `{c.rel(bars_path)}` "
                                f"({c.iso(bars['time'][0])} → {c.iso(bars['time'][-1])}), tune {args.tune_months} mo / test {args.test_months} mo / "
                                f"step {args.step_months} mo, {args.trials} trials per fold"
-                               + (f", slippage {args.slippage_ticks} ticks" if args.slippage_ticks is not None else "") + ".")
+                               + (f", slippage {args.slippage_ticks} ticks" if args.slippage_ticks is not None else "")
+                               + (f", noise test up to {args.noise_runs} runs" if args.noise_runs else ", no noise test") + ".")
     out = wf.run(pool, strategy, bars_path, bars, study_dir, args, d, print)
     print(f"VERDICT: {out['verdict']}")
     for r in out["reasons"]:

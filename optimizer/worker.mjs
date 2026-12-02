@@ -11,6 +11,8 @@
 //       strategyOverrides: passed to the engine as RunOptions.strategy (e.g. {slippage: 3}).
 //       -> {id, ok, metrics, error?}
 //   {id, op:"ping"} -> {id, ok:true}
+//   {id, op:"forget", bars} -> drop that bar file and its windows from the cache -> {id, ok:true, dropped}
+//   {id, op:"mem"} -> {id, ok:true, mem:{rssMB, heapUsedMB, externalMB, arrayBuffersMB}, cachedFiles, cachedWindows}
 import { readFile } from "node:fs/promises";
 import { createInterface } from "node:readline";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -26,8 +28,9 @@ const num = (x) => (typeof x === "bigint" ? Number(x) : x);
 const plain = (x) => JSON.parse(JSON.stringify(x, (k, v) => (typeof v === "bigint" ? Number(v) : v)));
 
 const programs = new Map(); // abs path -> {program, inputs, strategyInfo}
-const barFiles = new Map(); // abs path -> bars
+const barFiles = new Map(); // abs path -> bars (least recently used first)
 const windows = new Map();  // abs path|from|to -> sliced bars
+const MAX_BAR_FILES = 4;    // backstop: a noise test feeds many files; the caller also sends "forget" after each one
 
 async function getProgram(file) {
   const p = path.resolve(root, file);
@@ -46,8 +49,9 @@ async function getBars(file, window) {
   if (!barFiles.has(p)) {
     const b = JSON.parse(await readFile(p, "utf8"));
     for (const c of COLS) if (!Array.isArray(b[c]) || b[c].length !== b.close.length) throw new Error(`bad bar file ${file}: column ${c}`);
+    while (barFiles.size >= MAX_BAR_FILES) forget(barFiles.keys().next().value);
     barFiles.set(p, b);
-  }
+  } else { const b = barFiles.get(p); barFiles.delete(p); barFiles.set(p, b); } // mark as recently used
   const bars = barFiles.get(p);
   if (!window) return bars;
   const key = `${p}|${window.fromMs}|${window.toMs}`;
@@ -62,6 +66,14 @@ async function getBars(file, window) {
   }
   return windows.get(key);
 }
+
+function forget(p) {
+  let dropped = barFiles.delete(p) ? 1 : 0;
+  for (const k of [...windows.keys()]) if (k.startsWith(p + "|")) { windows.delete(k); dropped++; }
+  return dropped;
+}
+
+const MB = (x) => +(x / 1048576).toFixed(1);
 
 export function downsampleIdx(n, m = EQUITY_POINTS) {
   if (n <= m) return Array.from({ length: n }, (_, i) => i);
@@ -111,6 +123,12 @@ function toInputMap(inputs) {
 
 async function handle(req) {
   if (req.op === "ping") return { id: req.id, ok: true };
+  if (req.op === "forget") return { id: req.id, ok: true, dropped: forget(path.resolve(root, req.bars)) };
+  if (req.op === "mem") {
+    const m = process.memoryUsage();
+    return { id: req.id, ok: true, mem: { rssMB: MB(m.rss), heapUsedMB: MB(m.heapUsed), externalMB: MB(m.external), arrayBuffersMB: MB(m.arrayBuffers) },
+             cachedFiles: barFiles.size, cachedWindows: windows.size };
+  }
   const prog = await getProgram(req.strategy);
   if (req.op === "describe") return { id: req.id, ok: true, inputs: prog.inputs, strategyInfo: prog.strategyInfo };
   const bars = await getBars(req.bars, req.window);

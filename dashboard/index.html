@@ -99,6 +99,9 @@ svg text { fill: var(--text-secondary); font-size: 11px; }
 pre.log { margin: 8px 0 0; max-height: 260px; overflow: auto; background: var(--surface-0); border: 1px solid var(--border); border-radius: 6px; padding: 8px; font: 12px/1.4 var(--mono); color: var(--text-secondary); white-space: pre-wrap; overflow-wrap: anywhere; }
 details summary { cursor: pointer; color: var(--text-secondary); font-size: 13px; }
 .plain { font-size: 15px; margin: 0 0 10px; }
+.form label.check { flex-direction: row; align-items: center; gap: 8px; color: var(--text-primary); }
+.form label.check input { margin: 0; }
+.oldrules { display: inline-block; margin-left: 8px; font-size: 12px; font-weight: 600; letter-spacing: .03em; color: var(--text-secondary); border: 1px solid var(--text-secondary); border-radius: 4px; padding: 0 6px; vertical-align: middle; }
 </style>
 </head>
 <body>
@@ -136,6 +139,9 @@ details summary { cursor: pointer; color: var(--text-secondary); font-size: 13px
       <label class="wfonly">Tune months <input type="number" id="nr-tune" step="1" value="4"></label>
       <label class="wfonly">Test months <input type="number" id="nr-test" step="1" value="1"></label>
       <label class="wfonly">Step months <input type="number" id="nr-step" step="1" value="1"></label>
+      <label class="wfonly check"><input type="checkbox" id="nr-noise" checked> Noise test</label>
+      <label class="wfonly" id="nr-noiseruns-label">Noise runs <input type="number" id="nr-noiseruns" step="1" value="99"></label>
+      <div class="wide note wfonly" id="noisenote">The noise test re-runs the same tune, pick and test on coin-flip versions of the bars (same bar sizes, random direction). "Holds up" needs the real result to beat almost all of them. Each run takes about as long as the walk-forward's folds; it stops early once a pass is impossible. Off: the verdict can't be "holds up".</div>
       <div class="wide actions">
         <button class="btn primary" id="nr-start" type="submit">Start</button>
         <button class="btn" id="nr-cancel" type="button">Cancel</button>
@@ -191,6 +197,10 @@ details summary { cursor: pointer; color: var(--text-secondary); font-size: 13px
         <h2>Out-of-sample equity, test months stitched</h2>
         <div class="chartbox" id="wfeq"></div>
       </div>
+      <div class="card hidden" id="noisecard" style="grid-column: 1 / -1">
+        <h2>Noise test: real result vs coin-flip versions</h2>
+        <div class="chartbox" id="noisehist"></div>
+      </div>
       <div class="card" style="grid-column: 1 / -1">
         <h2>Folds</h2>
         <div class="tablewrap" id="wffolds"></div>
@@ -212,6 +222,9 @@ const fmtPF = (m) => (m.profitFactor === null ? "∞" : fmt(m.profitFactor));
 const money = (x) => (x === null || x === undefined ? "–" : (x < 0 ? "−$" : "$") + fmt(Math.abs(x)));
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const day = (ms) => new Date(ms).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric", timeZone: "America/Chicago" });
+// Verdict v2 needs the noise test. An older "holds up" (no noise test) is shown, but never trusted.
+const oldRules = (verdict, version) => verdict === "holds up" && version !== 2;
+const verdictLabel = (verdict, version) => (oldRules(verdict, version) ? `${verdict} (OLD RULES, not trusted)` : verdict);
 const titleOf = (id) => (S.study?.space.find((p) => String(p.id) === String(id))?.title ?? `input ${id}`);
 const showVal = (v) => (typeof v === "boolean" ? (v ? "yes" : "no") : typeof v === "number" ? +v.toFixed(4) : v);
 
@@ -267,7 +280,7 @@ async function loadStudies() {
   M.studies = r.studies;
   const sel = $("runsel");
   sel.innerHTML = (M.studies.length ? "" : "<option value=''>No runs yet</option>") + M.studies.map((s) => {
-    const state = s.status === "running" ? "running" : s.verdict ? s.verdict : s.status === "done" ? "done" : s.status;
+    const state = s.status === "running" ? "running" : s.verdict ? verdictLabel(s.verdict, s.verdictVersion) : s.status === "done" ? "done" : s.status;
     return `<option value="${esc(s.name)}">${esc(s.name)} · ${esc(KIND[s.kind] ?? s.kind)} · ${esc(state)}</option>`;
   }).join("");
   if (S.name && !M.studies.some((s) => s.name === S.name)) sel.insertAdjacentHTML("afterbegin", `<option value="${esc(S.name)}">${esc(S.name)}</option>`);
@@ -277,7 +290,8 @@ function switchStudy(name) {
   M.gen++; M.followWF = false; M.wfPlaceholder = false;
   Object.assign(S, { name, study: null, trials: [], sel: null, wf: null, arrivals: [], feas: [], front: [], frontSet: new Set(), dflt: null });
   $("selected").className = "empty"; $("selected").textContent = "Click a dot or a table row.";
-  for (const id of ["wfverdict", "wfeq", "wffolds", "hx", "hy"]) $(id).innerHTML = ""; // hx/hy: the old study's input names
+  for (const id of ["wfverdict", "wfeq", "wffolds", "hx", "hy", "noisehist"]) $(id).innerHTML = "";
+  $("noisecard").classList.add("hidden"); // hx/hy: the old study's input names
   $("tab-wf").disabled = true; $("tab-search").disabled = false;
   tab("search");
   if (name) { history.replaceState(null, "", "?study=" + encodeURIComponent(name)); $("runsel").value = name; }
@@ -304,7 +318,8 @@ function renderRun() {
   if (!M.app || !r || !r.study) { line.classList.add("hidden"); card.classList.add("hidden"); return; }
   const p = r.progress || {}, el = dur((r.ended ? Date.parse(r.ended) : Date.now()) - Date.parse(r.started));
   const here = r.study === S.name;
-  const count = `<b>${fmt(p.done ?? 0, 0)} / ${p.total == null ? "?" : fmt(p.total, 0)}</b> trials` + (p.folds ? ` (${p.folds} folds + finalist, ${fmt(r.trials, 0)} each)` : "");
+  let count = `<b>${fmt(p.done ?? 0, 0)} / ${p.total == null ? "?" : fmt(p.total, 0)}</b> trials` + (p.folds ? ` (${p.folds} folds + finalist, ${fmt(r.trials, 0)} each)` : "");
+  if (p.noise) count += ` · Noise test: run <b>${fmt(p.noise.done, 0)}</b> of <b>${fmt(p.noise.total, 0)}</b> (<b>${fmt(p.noise.asGood, 0)}</b> as good or better so far)`;
   let text;
   if (r.running) text = `Running ${KIND[r.kind]} <b>${esc(r.study)}</b>: ${count} · ${el}`;
   else if (r.stopped) text = `Stopped ${KIND[r.kind]} <b>${esc(r.study)}</b> after ${el}: ${count}. Trials so far are kept.`;
@@ -321,7 +336,9 @@ function renderRun() {
     $("runcard-title").textContent = r.running ? "Run in progress" : "Last run";
     const failed = !r.running && !r.stopped && r.exitCode !== 0;
     $("runsummary").innerHTML = failed ? `<p class="plain" style="color:var(--bad)">The run stopped with an error: ${esc(lastProblem(r.log))}</p>`
-      : r.running && r.kind === "walkforward" ? `<p class="plain">Each fold tunes on ${r.months.tune} month(s), then tests on the next ${r.months.test}. The verdict shows on the Walk-forward tab when every fold is done.</p>` : "";
+      : r.running && r.kind === "walkforward" ? `<p class="plain">Each fold tunes on ${r.months.tune} month(s), then tests on the next ${r.months.test}.` +
+        (r.noiseRuns ? ` If the basic checks pass, the noise test then repeats that on up to ${r.noiseRuns} coin-flip versions of the bars.` : " The noise test is off, so the verdict can't be \"holds up\".") +
+        ` The verdict shows on the Walk-forward tab when it all finishes.</p>` : "";
     const pre = $("runlog"), atEnd = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 4;
     pre.textContent = (r.log || []).join("\n");
     if (atEnd) pre.scrollTop = pre.scrollHeight;
@@ -369,6 +386,7 @@ async function openNewRun() {
   Object.assign($("nr-trials"), { min: L.trials.min, max: L.trials.max });
   Object.assign($("nr-mintrades"), { min: L.minTrades.min, max: L.minTrades.max });
   for (const id of ["nr-tune", "nr-test", "nr-step"]) Object.assign($(id), { min: L.months.min, max: L.months.max });
+  if (L.noiseRuns) Object.assign($("nr-noiseruns"), { min: L.noiseRuns.min, max: L.noiseRuns.max });
   $("nr-start").disabled = !o.bars.length || !o.strategies.length || !!M.run?.running;
   $("nr-start").title = M.run?.running ? "A run is already going. Stop it or wait." : "";
   onKind();
@@ -379,11 +397,13 @@ $("newbtn").addEventListener("click", openNewRun);
 $("nr-cancel").addEventListener("click", () => $("newrun").classList.add("hidden"));
 document.querySelectorAll("input[name=kind]").forEach((el) => el.addEventListener("change", onKind));
 $("nr-trials").addEventListener("input", () => { $("nr-trials").dataset.touched = "1"; });
+$("nr-noise").addEventListener("change", () => { $("nr-noiseruns").disabled = !$("nr-noise").checked; });
 $("nrform").addEventListener("submit", async (ev) => {
   ev.preventDefault(); clearErr();
   const k = kindNow(), num = (id) => Number($(id).value);
   const body = { kind: k, strategy: $("nr-strategy").value, bars: $("nr-bars").value, trials: num("nr-trials"), minTrades: num("nr-mintrades") };
-  if (k === "walkforward") Object.assign(body, { tuneMonths: num("nr-tune"), testMonths: num("nr-test"), stepMonths: num("nr-step") });
+  if (k === "walkforward") Object.assign(body, { tuneMonths: num("nr-tune"), testMonths: num("nr-test"), stepMonths: num("nr-step"),
+                                                 noiseRuns: $("nr-noise").checked ? num("nr-noiseruns") : 0 });
   $("nr-start").disabled = true;
   try {
     const r = await post("/api/runs", body);
@@ -418,9 +438,9 @@ function renderHeader() {
     const wf = S.wf;
     if (wf) {
       document.title = `${wf.study} · PineWASM`; $("title").textContent = wf.study;
-      const cls = wf.verdict === "holds up" ? "run" : "done", c = wf.settings?.costs || {};
+      const cls = wf.verdict === "holds up" && !oldRules(wf.verdict, wf.verdictVersion) ? "run" : "done", c = wf.settings?.costs || {};
       $("stats").innerHTML = [
-        `<span class="pill ${cls}">walk-forward: ${esc(wf.verdict)}</span>`,
+        `<span class="pill ${cls}">walk-forward: ${esc(verdictLabel(wf.verdict, wf.verdictVersion))}</span>`,
         `<span>Strategy <b>${esc(wf.strategy)}</b></span>`,
         `<span>Data <b>${esc(wf.range.from)} → ${esc(wf.range.to)}</b></span>`,
         `<span>Folds <b>${wf.folds.length}</b> × <b>${fmt(wf.settings.trials, 0)}</b> trials</span>`,
@@ -667,12 +687,15 @@ function renderTable() {
 // ---------- walk-forward ----------
 function renderWF() {
   const wf = S.wf; if (!wf) return;
-  const cls = wf.verdict === "holds up" ? "good" : wf.verdict === "doesn't hold up" ? "bad" : "na";
+  const old = oldRules(wf.verdict, wf.verdictVersion);
+  const cls = old ? "na" : wf.verdict === "holds up" ? "good" : wf.verdict === "doesn't hold up" ? "bad" : "na";
   const c = wf.combined;
-  const plain = { "holds up": "The tuned settings kept making money on months the search never saw. That is the bar for the one-time holdout check.",
-    "doesn't hold up": "The tuned settings did not keep working on months the search never saw. Don't trade them.",
-    "not enough trades": "Too few trades on the unseen months to judge either way." }[wf.verdict] ?? "";
-  $("wfverdict").innerHTML = `<p class="verdict ${cls}">${esc(wf.verdict.toUpperCase())}</p>${plain ? `<p class="plain">${esc(plain)}</p>` : ""}<ul class="reasons">${wf.reasons.map((r) => `<li>${esc(r)}</li>`).join("")}</ul>
+  const plain = old ? "This walk-forward was judged by the old rules, without the noise test. Luck alone passes those rules too often, so this result is not trusted and the holdout check will refuse it. Run the walk-forward again with the noise test."
+    : { "holds up": "The tuned settings kept making money on months the search never saw, and beat almost every coin-flip version of the same bars. That is the bar for the one-time holdout check.",
+    "doesn't hold up": "The tuned settings did not keep working on months the search never saw, or coin-flip versions of the same bars did as well, so luck explains the result. Don't trade them.",
+    "not enough trades": "Too few trades on the unseen months to judge either way.",
+    "needs noise test": "The basic checks passed, but the noise test was not run, so this can't be called holds up. Run the walk-forward again with the noise test on." }[wf.verdict] ?? "";
+  $("wfverdict").innerHTML = `<p class="verdict ${cls}">${esc(wf.verdict.toUpperCase())}${old ? `<span class="oldrules">OLD RULES, not trusted</span>` : ""}</p>${plain ? `<p class="plain">${esc(plain)}</p>` : ""}<ul class="reasons">${wf.reasons.map((r) => `<li>${esc(r)}</li>`).join("")}</ul>
     <div class="kv" style="margin-top:12px"><div class="k">Out-of-sample trades</div><div class="v">${c.trades}</div>
     <div class="k">Stitched return (tuned / defaults / buy and hold)</div><div class="v">${fmt(c.stitchedReturnPct)}% / ${fmt(c.defaultsStitchedReturnPct)}% / ${fmt(c.buyHoldStitchedReturnPct)}%</div>
     <div class="k">Stitched max drawdown</div><div class="v">${fmt(c.maxDrawdownPct)}%</div></div>` +
@@ -682,12 +705,41 @@ function renderWF() {
     { name: "Default settings", color: css("--series-2"), values: wf.stitched.defaults },
     { name: "Buy and hold", color: css("--series-3"), values: wf.stitched.buyHold },
   ], 280);
+  renderNoise(wf);
   const rows = wf.folds.map((f) => `<tr><td>${f.fold}</td><td>${esc(f.tuneWindow.from)} → ${esc(f.tuneWindow.to)}</td><td>${esc(f.testWindow.from)} → ${esc(f.testWindow.to)}</td>
     <td style="text-align:left;white-space:normal;min-width:220px">${f.picked ? Object.entries(f.picked.inputs).map(([k, v]) => `${esc(titleFromWF(k))}=${esc(showVal(v))}`).join(", ") : "none (too few trades)"}</td>
     <td>${f.tune ? fmtPF(f.tune) : "–"}</td><td>${f.test ? fmtPF(f.test) : "–"}</td><td>${f.test ? f.test.trades : "–"}</td><td>${f.test ? money(f.test.netProfit) : "–"}</td>
     <td>${money(f.defaultsTest.netProfit)}</td><td>${fmt(f.buyHoldTestPct)}%</td></tr>`).join("");
   $("wffolds").innerHTML = `<table><thead><tr><th>Fold</th><th>Tune</th><th>Test</th><th style="text-align:left">Picked settings</th><th>Tune PF</th><th>Test PF</th><th>Test trades</th><th>Test net</th><th>Defaults test net</th><th>Buy &amp; hold test</th></tr></thead><tbody>${rows}</tbody></table>`;
   $("wffolds").querySelectorAll("tbody tr").forEach((tr) => (tr.style.cursor = "default"));
+}
+// Histogram of the noise runs' out-of-sample net profit, with the real result marked. Plain SVG.
+function renderNoise(wf) {
+  const nz = wf.noise, card = $("noisecard"), box = $("noisehist");
+  if (!nz || !nz.done || !nz.netProfits?.length) { card.classList.add("hidden"); box.innerHTML = ""; return; }
+  card.classList.remove("hidden");
+  const vals = nz.netProfits, real = nz.realNetProfit;
+  let lo = Math.min(real, ...vals), hi = Math.max(real, ...vals);
+  if (hi === lo) { lo -= 1; hi += 1; }
+  const span = hi - lo; lo -= span * 0.04; hi += span * 0.04;
+  const nb = Math.max(8, Math.min(30, Math.round(Math.sqrt(vals.length) * 2))), w = (hi - lo) / nb;
+  const counts = new Array(nb).fill(0);
+  for (const v of vals) counts[Math.min(nb - 1, Math.floor((v - lo) / w))]++;
+  const cmax = Math.max(...counts);
+  const W = Math.max(280, box.clientWidth || 600), H = 200, l = 36, r = 12, t = 22, b = 28, pw = W - l - r, ph = H - t - b;
+  const X = (v) => l + ((v - lo) / (hi - lo)) * pw, Y = (n) => t + ph - (n / cmax) * ph;
+  let svg = `<svg width="100%" viewBox="0 0 ${W} ${H}" role="img" aria-label="Histogram of noise-run net profit with the real result marked">`;
+  for (const n of [0, Math.ceil(cmax / 2), cmax]) svg += `<line x1="${l}" x2="${l + pw}" y1="${Y(n)}" y2="${Y(n)}" stroke="${css("--grid")}"/><text x="${l - 6}" y="${Y(n) + 4}" text-anchor="end">${n}</text>`;
+  counts.forEach((n, i) => { if (n) svg += `<rect x="${(X(lo + i * w) + 1).toFixed(1)}" y="${Y(n).toFixed(1)}" width="${Math.max(1, pw / nb - 2).toFixed(1)}" height="${(t + ph - Y(n)).toFixed(1)}" rx="2" fill="${css("--muted-mark")}"><title>${n} run(s): ${money(lo + i * w)} to ${money(lo + (i + 1) * w)}</title></rect>`; });
+  if (lo < 0 && hi > 0) svg += `<line x1="${X(0)}" x2="${X(0)}" y1="${t}" y2="${t + ph}" stroke="${css("--text-secondary")}" stroke-dasharray="3 3"/>`;
+  const rx = X(real), anchor = rx > l + pw * 0.75 ? "end" : rx < l + pw * 0.25 ? "start" : "middle";
+  svg += `<line x1="${rx}" x2="${rx}" y1="${t - 4}" y2="${t + ph}" stroke="${css("--series-1")}" stroke-width="3"/><text x="${rx}" y="${t - 8}" text-anchor="${anchor}" style="fill:${css("--series-1")};font-weight:600">real ${esc(money(real))}</text>`;
+  svg += `<text x="${l}" y="${H - 6}" text-anchor="start">${esc(money(lo))}</text><text x="${l + pw}" y="${H - 6}" text-anchor="end">${esc(money(hi))}</text>`;
+  svg += `<text x="${l + pw / 2}" y="${H - 6}" text-anchor="middle">out-of-sample net profit →</text></svg>`;
+  const n = nz.planned, bmax = nz.maxAsGoodToPass;
+  const line = nz.stoppedEarly ? `${nz.asGoodOrBetter} of the first ${nz.done} coin-flip versions did as well or better, so a pass was no longer possible (stopped early).`
+    : `The real result beat ${n - nz.asGoodOrBetter} of ${n} coin-flip versions (needs ${n - bmax} or more)` + (nz.pValue != null ? `, p = ${nz.pValue.toFixed(3)}.` : ".");
+  box.innerHTML = svg + `<div class="legend"><span><i class="sw" style="background:var(--muted-mark);border-radius:2px"></i>Coin-flip runs (${nz.done})</span><span><i class="sw line" style="background:var(--series-1)"></i>Real result</span></div><div class="note">${esc(line)}</div>`;
 }
 const titleFromWF = (k) => (S.wf?.space.find((p) => String(p.id) === String(k))?.title ?? titleOf(k));
 
