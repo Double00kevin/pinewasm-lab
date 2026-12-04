@@ -15,6 +15,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 WORKER = ROOT / "optimizer" / "worker.mjs"
+SHUTTING_DOWN = threading.Event()  # set on Stop/SIGTERM: a worker that dies then is not restarted
 
 
 def default_pool_size() -> int:
@@ -50,9 +51,12 @@ class Worker:
 
     def restart(self):
         self.kill()
-        self._start()
+        if not SHUTTING_DOWN.is_set():
+            self._start()
 
     def request(self, req: dict, timeout: float) -> dict:
+        if SHUTTING_DOWN.is_set():
+            return {"id": req.get("id"), "ok": False, "error": "shutting down"}
         try:
             self.proc.stdin.write(json.dumps(req) + "\n")
             self.proc.stdin.flush()
@@ -96,6 +100,15 @@ class Pool:
             return w.request(req, timeout or self.timeout)
         finally:
             self._idle.put(w)
+
+    def broadcast(self, req: dict, timeout: float | None = None) -> list[dict]:
+        """Send one request to every worker (e.g. "forget" a bar file). Waits until each worker is idle."""
+        taken = [self._idle.get() for _ in range(self.size)]
+        try:
+            return [w.request(dict(req, id=next(self._ids)), timeout or self.timeout) for w in taken]
+        finally:
+            for w in taken:
+                self._idle.put(w)
 
     def close(self):
         for w in self.workers:

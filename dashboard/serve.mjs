@@ -34,7 +34,7 @@ const port = Number(arg("port", "8765"));
 if (!Number.isInteger(port) || port < 1 || port > 65535) { console.error("bad --port"); process.exit(2); }
 
 const STUDY_RE = /^[a-z0-9_-]{1,64}$/;
-const LIMITS = { trials: { min: 50, max: 20000 }, minTrades: { min: 1, max: 500 }, months: { min: 1, max: 12 } };
+const LIMITS = { trials: { min: 50, max: 20000 }, minTrades: { min: 1, max: 500 }, months: { min: 1, max: 12 }, noiseRuns: { min: 39, max: 999, off: 0, default: 99 } };
 const MAX_BODY = 10 * 1024;
 const LOG_LINES = 200;
 
@@ -243,7 +243,7 @@ const slug = (s) => s.toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-
 
 async function validateRun(body) {
   if (!body || typeof body !== "object" || Array.isArray(body)) throw new HttpError(400, "Send a JSON object.");
-  const allowed = new Set(["kind", "strategy", "bars", "trials", "minTrades", "tuneMonths", "testMonths", "stepMonths", "study"]);
+  const allowed = new Set(["kind", "strategy", "bars", "trials", "minTrades", "tuneMonths", "testMonths", "stepMonths", "noiseRuns", "study"]);
   const extra = Object.keys(body).filter((k) => !allowed.has(k));
   if (extra.length) throw new HttpError(400, `Unknown field(s): ${extra.join(", ")}. Holdout and final runs can't be started from the app.`);
   const { kind, strategy, bars } = body;
@@ -261,16 +261,20 @@ async function validateRun(body) {
   const trials = int(body.trials, "Trials", LIMITS.trials);
   const minTrades = int(body.minTrades ?? 30, "Min trades", LIMITS.minTrades);
   const args = ["run", "python", "-m", "optimizer", kind, "--strategy", strategy, "--bars", bars];
-  let months = null;
+  let months = null, noiseRuns = null;
   if (kind === "walkforward") {
+    const nr = body.noiseRuns === undefined ? LIMITS.noiseRuns.default : body.noiseRuns; // null, strings etc. are refused below
+    if (typeof nr !== "number" || !Number.isInteger(nr) || (nr !== 0 && (nr < LIMITS.noiseRuns.min || nr > LIMITS.noiseRuns.max)))
+      throw new HttpError(400, `Noise runs must be a whole number: 0 (no noise test), or ${LIMITS.noiseRuns.min} to ${LIMITS.noiseRuns.max}.`);
+    noiseRuns = nr;
     months = {
       tune: int(body.tuneMonths ?? 4, "Tune months", LIMITS.months),
       test: int(body.testMonths ?? 1, "Test months", LIMITS.months),
       step: int(body.stepMonths ?? 1, "Step months", LIMITS.months),
     };
     if (months.test > months.step) throw new HttpError(400, "Test months can't be more than step months (test windows would overlap).");
-  } else if (["tuneMonths", "testMonths", "stepMonths"].some((k) => body[k] !== undefined)) {
-    throw new HttpError(400, "Tune, test and step months are only for walk-forward runs.");
+  } else if (["tuneMonths", "testMonths", "stepMonths", "noiseRuns"].some((k) => body[k] !== undefined)) {
+    throw new HttpError(400, "Tune, test and step months and the noise test are only for walk-forward runs.");
   }
   let study = body.study;
   if (study !== undefined && study !== null && study !== "") {
@@ -287,9 +291,9 @@ async function validateRun(body) {
     }
   }
   args.push("--study", study, "--trials", String(trials), "--min-trades", String(minTrades), "--runs-dir", runsDir);
-  if (months) args.push("--tune-months", String(months.tune), "--test-months", String(months.test), "--step-months", String(months.step));
+  if (months) args.push("--tune-months", String(months.tune), "--test-months", String(months.test), "--step-months", String(months.step), "--noise-runs", String(noiseRuns));
   if (args.includes("--final")) throw new HttpError(400, "Final holdout runs can't be started from the app."); // can't happen; kept as a tripwire
-  return { kind, strategy, bars, trials, minTrades, months, study, args };
+  return { kind, strategy, bars, trials, minTrades, months, noiseRuns, study, args };
 }
 
 async function startRun(body) {
@@ -304,7 +308,7 @@ async function startRun(body) {
       env: { ...process.env, PYTHONUNBUFFERED: "1", PYTHONUTF8: "1", PYTHONIOENCODING: "utf-8" },
     });
     run = {
-      kind: v.kind, study: v.study, strategy: v.strategy, bars: v.bars, trials: v.trials, minTrades: v.minTrades, months: v.months,
+      kind: v.kind, study: v.study, strategy: v.strategy, bars: v.bars, trials: v.trials, minTrades: v.minTrades, months: v.months, noiseRuns: v.noiseRuns,
       pid: child.pid ?? null, started: new Date().toISOString(), ended: null, exitCode: null, signal: null,
       stopped: false, spawnError: null, log: [], partial: "", child,
     };
@@ -372,7 +376,17 @@ async function progressOf(r) {
   let folds = null;
   for (let i = r.log.length - 1; i >= 0 && folds === null; i--) { const m = /^fold \d+\/(\d+):/.exec(r.log[i]); if (m) folds = Number(m[1]); }
   // Each fold searches `trials`, then the finalist window searches `trials` once more.
-  return { done: await countLines(f.wfTrials), total: folds === null ? null : r.trials * (folds + 1), unit: "trials", folds };
+  // Noise runs write no trials; their progress comes from the log ("noise run X/N: ... so far: Y)").
+  let noise = null;
+  for (let i = r.log.length - 1; i >= 0 && noise === null; i--) {
+    const l = r.log[i];
+    let m = /^noise run (\d+)\/(\d+): .*so far: (\d+)\)/.exec(l);
+    if (m) { noise = { done: Number(m[1]), total: Number(m[2]), asGood: Number(m[3]) }; break; }
+    m = /^noise test: up to (\d+) /.exec(l);
+    if (m) noise = { done: 0, total: Number(m[1]), asGood: 0 };
+    else if (/^noise test: (not run|\d+ of \d+ runs)/.test(l)) break; // finished or skipped: no live noise line
+  }
+  return { done: await countLines(f.wfTrials), total: folds === null ? null : r.trials * (folds + 1), unit: "trials", folds, noise };
 }
 
 async function publicRun() {
@@ -399,7 +413,7 @@ async function listStudies() {
       const wf = await readJSON(f.walkforward);
       if (wf) {
         row = { name: e.name, kind: "walkforward", strategy: wf.strategy, bars: wf.bars, started: wf.started, ended: wf.ended,
-                status: "done", verdict: wf.verdict, trialsDone: (wf.folds ?? []).reduce((a, x) => a + (x.trials ?? 0), 0),
+                status: "done", verdict: wf.verdict, verdictVersion: wf.verdictVersion ?? 1, trialsDone: (wf.folds ?? []).reduce((a, x) => a + (x.trials ?? 0), 0),
                 trialsTotal: null };
       } else {
         const sp = await readJSON(f.stopped);

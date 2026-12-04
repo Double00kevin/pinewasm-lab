@@ -9,6 +9,7 @@ Read `brief.md` first. The game plan with phase gates is at https://claude.ai/ar
 - Keep no secrets in this repo. Schwab tokens stay in SchwabGateway; MooMoo goes through OpenD on 127.0.0.1:11111.
 - Treat PineWASM as untrusted, young code. Run optimizer trials in a worker process with a timeout. Pin versions.
 - Don't upgrade `vendor/pinewasm/` without recording the new commit and SHA-256 in `PINNED.txt`, and re-running `node scripts/smoke.mjs`.
+- A walk-forward verdict only counts with the noise test (verdictVersion 2). The holdout check refuses anything else.
 
 ## Engine facts (verified Nov 27, 2026, commit d5c6ffa)
 
