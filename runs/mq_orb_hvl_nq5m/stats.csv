@@ -1,0 +1,5 @@
+version,trades,win_pct,avg_win_pts,avg_loss_pts,avg_win_usd,avg_loss_usd,pf,net_usd,avg_trade_usd,max_dd_usd,months,months_up_pct
+orb_hvl_all,385,37.4,87.5,-47.9,1745.0,-963.0,1.08,19182.0,50.0,16118.0,21,52.4
+orb_hvl_all_flat,385,37.7,75.6,-40.2,1507.0,-809.0,1.13,24312.0,63.0,15136.0,21,57.1
+orb_hvl_above,231,40.3,74.1,-40.1,1477.0,-806.0,1.23,26100.0,113.0,9112.0,21,66.7
+orb_hvl_below,118,34.7,121.5,-64.6,2425.0,-1297.0,1.0,-466.0,-4.0,18966.0,20,55.0

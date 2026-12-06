@@ -1,0 +1,21 @@
+{
+  "vix_source": "Schwab gateway market_history $VIX daily, received 2026-12-06T04:05:56.175Z",
+  "regression_log_range": {
+    "n": 402,
+    "below_coef": 0.259,
+    "below_se": 0.048,
+    "below_effect_pct": 29.6,
+    "below_effect_ci95_pct": [
+      17.9,
+      42.5
+    ],
+    "logvix_coef": 0.912,
+    "r2_vix_only": 0.223,
+    "r2_vix_plus_hvl": 0.276,
+    "vix_tercile_cuts": [
+      16.36,
+      18.63
+    ],
+    "corr_below_vs_vix": 0.35
+  }
+}
