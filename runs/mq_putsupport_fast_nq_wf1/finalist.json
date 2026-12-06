@@ -1,0 +1,20 @@
+{
+  "strategy": "strategies/futures/mq_put_support/put_support_reclaim_fast.pine",
+  "inputs": {
+    "0": 60.0,
+    "1": 60,
+    "2": 2,
+    "3": 20.0
+  },
+  "titles": {
+    "0": "Target (points above fill)",
+    "1": "No new entries after (minutes from open)",
+    "2": "Max trades per day",
+    "3": "Touch tolerance (points above level)"
+  },
+  "fromWalkforward": "2026-12-06T02:20:19Z",
+  "verdict": "doesn't hold up",
+  "verdictVersion": 2,
+  "strategySha256": "0a8cfbcec01e67d3392c4f5f919119422f77ae57ec9dbda8ec10f22ffdc2884a",
+  "study": "mq_putsupport_fast_nq_wf1"
+}

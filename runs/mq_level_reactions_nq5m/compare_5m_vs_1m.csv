@@ -1,0 +1,49 @@
+level,kind,regime,n,bounce_pct_5m,wins_5m,losses_5m,unclear_5m,bounce_pct_1m,wins_1m,losses_1m,unclear_1m
+Put Support,real,all,73,45,24,29,20,44,30,38,5
+Put Support,real,above HVL,23,53,9,8,6,52,11,10,2
+Put Support,real,below HVL,50,42,15,21,14,40,19,28,3
+Put Support,ctrl,all,147,57,62,47,38,55,77,64,6
+Put Support,ctrl,above HVL,44,54,21,18,5,52,23,21,0
+Put Support,ctrl,below HVL,103,59,41,29,33,56,54,43,6
+0DTE Put Support,real,all,161,52,70,64,27,53,83,74,4
+0DTE Put Support,real,above HVL,63,58,30,22,11,59,36,25,2
+0DTE Put Support,real,below HVL,98,49,40,42,16,49,47,49,2
+0DTE Put Support,ctrl,all,307,57,139,105,63,55,162,135,10
+0DTE Put Support,ctrl,above HVL,128,56,63,49,16,55,70,57,1
+0DTE Put Support,ctrl,below HVL,179,58,76,56,47,54,92,78,9
+1D Min,real,all,102,55,40,33,29,55,53,44,5
+1D Min,real,above HVL,16,58,7,5,4,50,8,8,0
+1D Min,real,below HVL,86,54,33,28,25,56,45,36,5
+1D Min,ctrl,all,208,58,94,69,45,56,110,85,13
+1D Min,ctrl,above HVL,35,79,22,6,7,78,25,7,3
+1D Min,ctrl,below HVL,173,53,72,63,38,52,85,78,10
+HVL,real,all,153,57,74,56,23,55,83,68,2
+HVL,real,above HVL,90,56,43,34,13,55,48,40,2
+HVL,real,below HVL,63,58,31,22,10,56,35,28,0
+HVL,ctrl,all,309,59,146,101,60,56,169,131,7
+HVL,ctrl,above HVL,179,59,83,58,36,56,96,76,5
+HVL,ctrl,below HVL,130,59,63,43,24,57,73,55,2
+1D Max,real,all,78,57,36,27,12,57,43,32,0
+1D Max,real,above HVL,65,61,35,22,5,65,40,22,0
+1D Max,real,below HVL,13,17,1,5,7,23,3,10,0
+1D Max,ctrl,all,174,67,102,50,16,65,110,58,0
+1D Max,ctrl,above HVL,147,68,89,42,10,67,94,47,0
+1D Max,ctrl,below HVL,27,62,13,8,6,59,16,11,0
+0DTE Call Resistance,real,all,179,53,77,69,30,53,89,78,9
+0DTE Call Resistance,real,above HVL,151,52,67,61,20,53,76,67,5
+0DTE Call Resistance,real,below HVL,28,56,10,8,10,54,13,11,4
+0DTE Call Resistance,ctrl,all,346,62,174,105,56,62,202,124,9
+0DTE Call Resistance,ctrl,above HVL,289,63,151,88,39,63,173,101,4
+0DTE Call Resistance,ctrl,below HVL,57,58,23,17,17,56,29,23,5
+Call Resistance,real,all,101,50,44,44,11,48,47,50,2
+Call Resistance,real,above HVL,96,50,43,43,8,49,45,47,2
+Call Resistance,real,below HVL,5,50,1,1,3,40,2,3,0
+Call Resistance,ctrl,all,197,65,105,57,26,67,122,61,5
+Call Resistance,ctrl,above HVL,187,65,99,54,25,66,115,58,5
+Call Resistance,ctrl,below HVL,10,67,6,3,1,70,7,3,0
+ALL,real,all,847,53,365,322,152,53,428,384,27
+ALL,real,above HVL,504,55,234,195,67,55,264,219,13
+ALL,real,below HVL,343,51,131,127,85,50,164,165,14
+ALL,ctrl,all,1688,61,822,534,304,59,952,658,50
+ALL,ctrl,above HVL,1009,63,528,315,138,62,596,367,18
+ALL,ctrl,below HVL,679,57,294,219,166,55,356,291,32
