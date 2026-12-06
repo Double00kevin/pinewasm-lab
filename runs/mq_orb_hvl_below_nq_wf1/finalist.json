@@ -1,0 +1,18 @@
+{
+  "strategy": "strategies/futures/orb_hvl/orb_hvl_below.pine",
+  "inputs": {
+    "0": 20.0,
+    "1": 1.0,
+    "2": 240
+  },
+  "titles": {
+    "0": "Stop (points, above-HVL size)",
+    "1": "Target (reward:risk)",
+    "2": "No new entries after (minutes from open)"
+  },
+  "fromWalkforward": "2026-12-06T05:38:59Z",
+  "verdict": "doesn't hold up",
+  "verdictVersion": 2,
+  "strategySha256": "c60c77c33d9acf38a2f8787dc6ddf95f200fe3a0e4b42ca10863c49d00d8c2f6",
+  "study": "mq_orb_hvl_below_nq_wf1"
+}

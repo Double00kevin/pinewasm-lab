@@ -1,0 +1,10 @@
+vix_band,regime,days,thin,range_med,m15_med
+VIX low,above,96,False,233.6,15.8
+VIX low,near,16,True,234.9,16.9
+VIX low,below,22,False,309.2,25.0
+VIX mid,above,91,False,270.2,18.2
+VIX mid,near,17,True,296.8,17.1
+VIX mid,below,27,False,409.8,25.1
+VIX high,above,52,False,328.8,25.1
+VIX high,near,8,True,378.1,28.0
+VIX high,below,73,False,463.8,36.8
