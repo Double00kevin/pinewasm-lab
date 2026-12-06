@@ -1,0 +1,18 @@
+{
+  "sessions": 402,
+  "skipped": {
+    "holdout": 42,
+    "roll": 36,
+    "no_levels": 22,
+    "stale_row": 0,
+    "short_session": 16
+  },
+  "near_band_pct": 0.15,
+  "first_date": "2025-01-03",
+  "last_date": "2026-12-04",
+  "holdout_excluded": [
+    "2026-10-01",
+    "2026-11-28"
+  ],
+  "bars": "5-min RTH"
+}
