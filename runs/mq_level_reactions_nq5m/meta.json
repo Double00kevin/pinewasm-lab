@@ -1,0 +1,34 @@
+{
+  "bars": "data/NQ_5m.json",
+  "bars_meta": {
+    "symbol": "NASDAQ 100 Futures",
+    "source": "MooMoo connector quote_history_kline, continuous front month (main), unadjusted",
+    "timeframe": "5",
+    "time_basis": "bar start, UTC ms",
+    "pulled": "2026-11-29",
+    "refreshed": "2026-12-06T01:06Z"
+  },
+  "levels_csv": "NQ1_menthorq_eod_levels_2025-01-02_to_2026-12-04.csv",
+  "tolerance_pts": 5.0,
+  "hit_pts": 20.0,
+  "control_shift_pts": 50.0,
+  "trading_dates_used": 420,
+  "first": "2025-01-03",
+  "last": "2026-12-04",
+  "skipped": {
+    "holdout": 42,
+    "roll": 36,
+    "no_levels": 22,
+    "stale_row": 0
+  },
+  "roll_flag_rows": [
+    "2025-03-14",
+    "2025-06-13",
+    "2025-09-15",
+    "2025-12-15",
+    "2026-03-16",
+    "2026-09-14"
+  ],
+  "touches_real": 1630,
+  "touches_ctrl": 3256
+}
